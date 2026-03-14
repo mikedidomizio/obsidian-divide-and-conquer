@@ -1,14 +1,9 @@
-/**
- * Utility tests: keep helper invariants stable while naming UI-facing helpers
- * in terms of observable settings-tab behavior.
- */
-
 import { describe, it, expect, beforeEach } from "vitest";
 import { simpleCalc, makeArray, compose, queryText, getSnippetItems } from "../src/util";
 
 // ─── simpleCalc ──────────────────────────────────────────────────────────────
 
-describe("Logic guard: simpleCalc", () => {
+describe("simpleCalc", () => {
 	it("returns the string unchanged when there is no calc() expression", () => {
 		expect(simpleCalc("50%")).toBe("50%");
 		expect(simpleCalc("red")).toBe("red");
@@ -38,7 +33,7 @@ describe("Logic guard: simpleCalc", () => {
 
 // ─── makeArray ───────────────────────────────────────────────────────────────
 
-describe("Logic guard: makeArray", () => {
+describe("makeArray", () => {
 	it("converts an HTMLCollection to a plain array", () => {
 		const container = document.createElement("div");
 		container.innerHTML = "<span></span><span></span><span></span>";
@@ -57,8 +52,8 @@ describe("Logic guard: makeArray", () => {
 
 // ─── compose ─────────────────────────────────────────────────────────────────
 
-describe("Logic guard: compose", () => {
-	it("runs chained steps in order", async () => {
+describe("compose", () => {
+	it("calls functions in order and resolves", async () => {
 		const order: number[] = [];
 		const f1 = () => order.push(1);
 		const f2 = () => order.push(2);
@@ -84,7 +79,7 @@ describe("Logic guard: compose", () => {
 		expect(capturedValue).toBe(42);
 	});
 
-	it("allows chained steps to ignore prior resolved values", async () => {
+	it("passes no arguments to the chained functions", async () => {
 		// compose() starts with Promise.resolve() and then calls each func;
 		// each func receives the resolved value of the previous step as its
 		// first argument, but the functions themselves don't need to use it.
@@ -96,7 +91,7 @@ describe("Logic guard: compose", () => {
 		expect(called).toBe(true);
 	});
 
-	it("waits for async steps before continuing", async () => {
+	it("handles async functions in the chain", async () => {
 		const order: number[] = [];
 		const f1 = async () => {
 			await new Promise((r) => setTimeout(r, 5));
@@ -113,7 +108,7 @@ describe("Logic guard: compose", () => {
 
 // ─── queryText ───────────────────────────────────────────────────────────────
 
-describe("Settings Tab: finding sections by heading text", () => {
+describe("queryText", () => {
 	let container: HTMLElement;
 
 	beforeEach(() => {
@@ -125,18 +120,18 @@ describe("Settings Tab: finding sections by heading text", () => {
     `;
 	});
 
-	it("finds the section whose visible title contains the search text", () => {
+	it("finds the element whose innerText includes the search text", () => {
 		const el = queryText(container, ".heading", "Second");
 		expect(el).not.toBeUndefined();
 		expect(el!.innerText).toContain("Second");
 	});
 
-	it("returns undefined when the requested section title is not present", () => {
+	it("returns undefined when no element matches", () => {
 		const el = queryText(container, ".heading", "Missing");
 		expect(el).toBeUndefined();
 	});
 
-	it("supports partial title matches", () => {
+	it("uses partial matching (substring)", () => {
 		const el = queryText(container, ".heading", "Third");
 		expect(el).not.toBeUndefined();
 	});
@@ -144,8 +139,8 @@ describe("Settings Tab: finding sections by heading text", () => {
 
 // ─── getSnippetItems ─────────────────────────────────────────────────────────
 
-describe("Settings Tab: snippet item region detection", () => {
-	it("collects snippet rows under the final heading in the Appearance tab", () => {
+describe("getSnippetItems", () => {
+	it("returns items after the last .setting-item-heading (including the heading itself)", () => {
 		const containerEl = document.createElement("div");
 		containerEl.innerHTML = `
       <div class="setting-item-heading">Header 1</div>
@@ -164,7 +159,7 @@ describe("Settings Tab: snippet item region detection", () => {
 		expect((items[2] as HTMLElement).textContent).toContain("Snippet C");
 	});
 
-	it("returns only the heading when no snippet rows exist yet", () => {
+	it("returns only the heading when there are no items after the last heading", () => {
 		const containerEl = document.createElement("div");
 		containerEl.innerHTML = `
       <div class="setting-item-heading">CSS snippets</div>

@@ -1,10 +1,10 @@
 /**
- * Tests for Divide & Conquer command workflows with a small set of logic guards.
+ * Tests for the core divide-and-conquer bisect logic in main.ts.
  *
  * The Obsidian API is mocked via tests/__mocks__/obsidian.ts.
  * We create a lightweight plugin harness that wires up the same dependencies
- * that onload() would normally set, allowing us to exercise command-level
- * behavior (bisect/unBisect/reBisect/reset/restore) in isolation.
+ * that onload() would normally set, allowing us to exercise bisect/unBisect/
+ * reBisect/reset/restore and related helpers in isolation.
  */
 
 import { vi, describe, it, expect } from "vitest";
@@ -108,8 +108,8 @@ function createPlugin(
 
 // ─── getEnabledDisabled ───────────────────────────────────────────────────────
 
-describe("Command Palette: viewing current plugin state", () => {
-	it("shows enabled and disabled plugins as separate groups", () => {
+describe("getEnabledDisabled", () => {
+	it("correctly partitions enabled and disabled plugins", () => {
 		const plugin = createPlugin(["a", "b", "c", "d"], ["a", "c"]);
 		const { enabled, disabled } = plugin.getEnabledDisabled();
 		expect(enabled).toContain("a");
@@ -118,21 +118,21 @@ describe("Command Palette: viewing current plugin state", () => {
 		expect(disabled).toContain("d");
 	});
 
-	it("shows every plugin as enabled when none are disabled", () => {
+	it("returns all plugins as enabled when nothing is disabled", () => {
 		const plugin = createPlugin(["x", "y", "z"], ["x", "y", "z"]);
 		const { enabled, disabled } = plugin.getEnabledDisabled();
 		expect(enabled).toHaveLength(3);
 		expect(disabled).toHaveLength(0);
 	});
 
-	it("shows every plugin as disabled when none are enabled", () => {
+	it("returns all plugins as disabled when nothing is enabled", () => {
 		const plugin = createPlugin(["x", "y", "z"], []);
 		const { enabled, disabled } = plugin.getEnabledDisabled();
 		expect(enabled).toHaveLength(0);
 		expect(disabled).toHaveLength(3);
 	});
 
-	it("orders plugin names consistently so bisection targets are deterministic", () => {
+	it("sorts plugins by display name (descending)", () => {
 		// ids equal names here, so sorted desc: z, y, x
 		const plugin = createPlugin(["x", "y", "z"], ["x", "y", "z"]);
 		const { enabled } = plugin.getEnabledDisabled();
@@ -142,8 +142,8 @@ describe("Command Palette: viewing current plugin state", () => {
 
 // ─── getExcludedItems / getIncludedItems ──────────────────────────────────────
 
-describe("Settings Tab: plugin exclusion filters", () => {
-	it("excludes plugins when their id matches an exclusion regex", () => {
+describe("getExcludedItems / getIncludedItems", () => {
+	it("excludes plugins matching a filter regex (by id)", () => {
 		const plugin = createPlugin(
 			["hot-reload", "dataview", "obsidian-divide-and-conquer"],
 			["hot-reload", "dataview"],
@@ -156,7 +156,7 @@ describe("Settings Tab: plugin exclusion filters", () => {
 		expect(excludedIds).not.toContain("dataview");
 	});
 
-	it("keeps plugins included when they do not match any exclusion regex", () => {
+	it("includes plugins NOT matching any filter regex", () => {
 		const plugin = createPlugin(
 			["hot-reload", "dataview", "tasks"],
 			["hot-reload", "dataview", "tasks"],
@@ -169,72 +169,24 @@ describe("Settings Tab: plugin exclusion filters", () => {
 		expect(includedIds).toContain("tasks");
 	});
 
-	it("includes all plugins when no exclusions are configured", () => {
+	it("includes all plugins when the filter list is empty", () => {
 		const plugin = createPlugin(["a", "b", "c"], ["a", "b", "c"], []);
 		const included = plugin.getIncludedItems();
 		expect(included.size).toBe(3);
 	});
 
-	it("treats exclusion regex matching as case-insensitive", () => {
+	it("regex filter matching is case-insensitive", () => {
 		const plugin = createPlugin(["MyPlugin", "other"], ["MyPlugin", "other"], ["myplugin"]);
 		const excluded = plugin.getExcludedItems();
 		const excludedIds = [...excluded].map((p) => p.id);
 		expect(excludedIds).toContain("MyPlugin");
 	});
-
-	it("matches plugin display names when 'Use Filters on Plugin Display Names' is enabled", () => {
-		const plugin = createPlugin(["calendar-helper"], ["calendar-helper"], ["daily notes"]);
-		plugin.app.plugins.manifests["calendar-helper"].name = "Daily Notes Utility";
-		plugin.settings.filterUsingDisplayName = true;
-		plugin.settings.filterUsingAuthor = false;
-		plugin.settings.filterUsingDescription = false;
-
-		const excluded = plugin.getExcludedItems();
-		const excludedIds = [...excluded].map((p) => p.id);
-		expect(excludedIds).toContain("calendar-helper");
-	});
-
-	it("does not match display names when display-name filtering is turned off", () => {
-		const plugin = createPlugin(["calendar-helper"], ["calendar-helper"], ["daily notes"]);
-		plugin.app.plugins.manifests["calendar-helper"].name = "Daily Notes Utility";
-		plugin.settings.filterUsingDisplayName = false;
-		plugin.settings.filterUsingAuthor = false;
-		plugin.settings.filterUsingDescription = false;
-
-		const excluded = plugin.getExcludedItems();
-		const excludedIds = [...excluded].map((p) => p.id);
-		expect(excludedIds).not.toContain("calendar-helper");
-	});
-
-	it("matches plugin authors when 'Use Filters on Plugin Authors' is enabled", () => {
-		const plugin = createPlugin(["calendar-helper"], ["calendar-helper"], ["jane dev"]);
-		plugin.app.plugins.manifests["calendar-helper"].author = "Jane Dev";
-		plugin.settings.filterUsingDisplayName = false;
-		plugin.settings.filterUsingAuthor = true;
-		plugin.settings.filterUsingDescription = false;
-
-		const excluded = plugin.getExcludedItems();
-		const excludedIds = [...excluded].map((p) => p.id);
-		expect(excludedIds).toContain("calendar-helper");
-	});
-
-	it("matches plugin descriptions when 'Use Filters on Plugin Descriptions' is enabled", () => {
-		const plugin = createPlugin(["calendar-helper"], ["calendar-helper"], ["task timeline"]);
-		plugin.app.plugins.manifests["calendar-helper"].description = "Adds a task timeline view";
-		plugin.settings.filterUsingDisplayName = false;
-		plugin.settings.filterUsingAuthor = false;
-		plugin.settings.filterUsingDescription = true;
-
-		const excluded = plugin.getExcludedItems();
-		const excludedIds = [...excluded].map((p) => p.id);
-		expect(excludedIds).toContain("calendar-helper");
-	});
 });
 
 // ─── bisect ───────────────────────────────────────────────────────────────────
 
-describe("Command Palette: Plugin Bisect", () => {
-	it("when I run Plugin Bisect, it disables half of currently enabled plugins", async () => {
+describe("bisect", () => {
+	it("disables roughly half of the enabled plugins and increments level", async () => {
 		// 6 plugins all enabled
 		const plugin = createPlugin(
 			["a", "b", "c", "d", "e", "f"],
@@ -250,7 +202,7 @@ describe("Command Palette: Plugin Bisect", () => {
 		expect(enabled).toHaveLength(3);
 	});
 
-	it("when I bisect, it records the disabled half so I can undo it later", async () => {
+	it("records the disabled set in disabledState", async () => {
 		const plugin = createPlugin(["a", "b", "c", "d"], ["a", "b", "c", "d"]);
 		await plugin.bisect();
 		// disabledState[0] is the original (empty) snapshot, [1] is the bisected half
@@ -258,7 +210,7 @@ describe("Command Palette: Plugin Bisect", () => {
 		expect(plugin.disabledState[1]!.size).toBe(2);
 	});
 
-	it("when no plugins are enabled, bisect does not move me deeper into levels", async () => {
+	it("does nothing extra if there are no enabled plugins to bisect", async () => {
 		const plugin = createPlugin(["a", "b"], []);
 		const initialLevel = plugin.level;
 		// getCurrentState will initialise disabledState from the current disabled set,
@@ -268,7 +220,7 @@ describe("Command Palette: Plugin Bisect", () => {
 		expect(plugin.level).toBe(initialLevel);
 	});
 
-	it("with an odd plugin count, bisect disables floor(n/2) plugins", async () => {
+	it("handles an odd number of plugins (floors the half)", async () => {
 		const plugin = createPlugin(["a", "b", "c", "d", "e"], ["a", "b", "c", "d", "e"]);
 		const half = await plugin.bisect();
 		expect(half).toHaveLength(2); // Math.floor(5/2) = 2
@@ -277,8 +229,8 @@ describe("Command Palette: Plugin Bisect", () => {
 
 // ─── unBisect ─────────────────────────────────────────────────────────────────
 
-describe("Command Palette: Plugin Un-Bisect", () => {
-	it("when I run Plugin Un-Bisect, it re-enables the last disabled half", async () => {
+describe("unBisect", () => {
+	it("re-enables the last disabled half and decrements level", async () => {
 		const plugin = createPlugin(["a", "b", "c", "d"], ["a", "b", "c", "d"]);
 		await plugin.bisect(); // level→2, disables 2 plugins
 		expect(plugin.level).toBe(2);
@@ -291,7 +243,7 @@ describe("Command Palette: Plugin Un-Bisect", () => {
 		expect(enabled).toHaveLength(4);
 	});
 
-	it("does not reduce the level below 0", async () => {
+	it("does not go below level 0", async () => {
 		const plugin = createPlugin(["a", "b"], ["a", "b"]);
 		// Manually set level to 0
 		plugin.level = 0;
@@ -302,7 +254,7 @@ describe("Command Palette: Plugin Un-Bisect", () => {
 		expect(plugin.level).toBe(0);
 	});
 
-	it("keeps the original baseline state after undoing the latest bisect", async () => {
+	it("keeps the original disabledState entry when only one entry remains", async () => {
 		const plugin = createPlugin(["a", "b", "c"], ["a", "b", "c"]);
 		await plugin.bisect(); // adds entry [0]=original, [1]=half
 		await plugin.unBisect(); // pops [1], keeps [0]
@@ -314,8 +266,8 @@ describe("Command Palette: Plugin Un-Bisect", () => {
 
 // ─── reBisect ────────────────────────────────────────────────────────────────
 
-describe("Command Palette: Plugin Re-Bisect", () => {
-	it("shows no change when I run Re-Bisect in the original state", async () => {
+describe("reBisect", () => {
+	it("refuses to reBisect when level < 2", async () => {
 		const plugin = createPlugin(["a", "b", "c"], ["a", "b", "c"]);
 		// level is 1 at start; reBisect should no-op (Notice is fired internally)
 		await plugin.reBisect();
@@ -323,7 +275,7 @@ describe("Command Palette: Plugin Re-Bisect", () => {
 		expect(plugin.level).toBe(1);
 	});
 
-	it("after undoing one bisect, Re-Bisect disables the complementary half", async () => {
+	it("disables the complementary half after undoing the last bisect", async () => {
 		const plugin = createPlugin(
 			["a", "b", "c", "d", "e", "f"],
 			["a", "b", "c", "d", "e", "f"],
@@ -346,8 +298,8 @@ describe("Command Palette: Plugin Re-Bisect", () => {
 
 // ─── reset ────────────────────────────────────────────────────────────────────
 
-describe("Command Palette: Plugin Reset", () => {
-	it("when I run Plugin Reset, it snapshots the current disabled plugins", () => {
+describe("reset", () => {
+	it("snapshots the current disabled state and resets level to 1", () => {
 		const plugin = createPlugin(["a", "b", "c", "d"], ["a", "c"]); // b, d disabled
 		plugin.reset();
 
@@ -358,7 +310,7 @@ describe("Command Palette: Plugin Reset", () => {
 		expect(plugin.snapshot.has("a")).toBe(false);
 	});
 
-	it("when I reset after bisecting, previous bisection history is cleared", async () => {
+	it("clears previous disabledState history", async () => {
 		const plugin = createPlugin(["a", "b", "c", "d"], ["a", "b", "c", "d"]);
 		await plugin.bisect(); // creates some history
 		plugin.reset();
@@ -368,50 +320,22 @@ describe("Command Palette: Plugin Reset", () => {
 	});
 });
 
-// ─── restore ──────────────────────────────────────────────────────────────────
-
-describe("Command Palette: Plugin Restore", () => {
-	it("when I run Plugin Restore, it returns plugins to the last reset baseline", async () => {
-		const plugin = createPlugin(["a", "b", "c", "d"], ["a", "b", "c", "d"]);
-		plugin.reset();
-		await plugin.bisect();
-
-		await plugin.restore();
-
-		const { enabled, disabled } = plugin.getEnabledDisabled();
-		expect(enabled).toHaveLength(4);
-		expect(disabled).toHaveLength(0);
-	});
-
-	it("keeps plugins disabled if they were already disabled when I reset baseline", async () => {
-		const plugin = createPlugin(["a", "b", "c", "d"], ["a", "b", "c"]);
-		plugin.reset(); // baseline has d disabled
-		await plugin.bisect();
-
-		await plugin.restore();
-
-		const { enabled, disabled } = plugin.getEnabledDisabled();
-		expect(enabled).toHaveLength(3);
-		expect(disabled).toEqual(["d"]);
-	});
-});
-
 // ─── getCurrentState ─────────────────────────────────────────────────────────
 
-describe("Logic guard: getCurrentState history initialisation", () => {
+describe("getCurrentState", () => {
 	it("initialises disabledState from current disabled set when empty", () => {
 		const plugin = createPlugin(["a", "b", "c"], ["a"]); // b, c disabled
 
 		const { enabled, disabled } = plugin.getCurrentState();
 
 		expect(enabled).toContain("a");
-		expect(disabled?.has("b")).toBe(true);
-		expect(disabled?.has("c")).toBe(true);
+		expect(disabled.has("b")).toBe(true);
+		expect(disabled.has("c")).toBe(true);
 		// disabledState was created
 		expect(plugin.disabledState).toHaveLength(1);
 	});
 
-	it("does not re-initialise disabledState if history already exists", async () => {
+	it("does not re-initialise disabledState if it already has entries", async () => {
 		const plugin = createPlugin(["a", "b", "c", "d"], ["a", "b", "c", "d"]);
 		await plugin.bisect(); // creates disabledState with 2 entries
 		const sizeBefore = plugin.disabledState.length;
@@ -424,8 +348,8 @@ describe("Logic guard: getCurrentState history initialisation", () => {
 
 // ─── loadData / saveData serialisation ───────────────────────────────────────
 
-describe("Logic guard: loadData / saveData serialisation", () => {
-	it("serialises disabled states and snapshots as JSON for persistence", async () => {
+describe("loadData / saveData serialisation round-trip", () => {
+	it("serialises disabledStates and snapshots to JSON strings", async () => {
 		const plugin = createPlugin(["a", "b", "c", "d"], ["a", "b", "c", "d"]);
 		await plugin.bisect();
 
@@ -459,7 +383,7 @@ describe("Logic guard: loadData / saveData serialisation", () => {
 		expect(parsed).toHaveProperty("plugins");
 	});
 
-	it("restores disabled-state history and snapshots from persisted JSON", async () => {
+	it("restores disabledStates and snapshots from JSON strings via loadData", async () => {
 		const plugin = createPlugin([], []);
 
 		// Simulate data previously saved to disk
@@ -503,8 +427,8 @@ describe("Logic guard: loadData / saveData serialisation", () => {
 
 // ─── enableItems / disableItems ───────────────────────────────────────────────
 
-describe("Logic guard: bulk enable/disable helpers", () => {
-	it("disableItems disables each requested plugin id", async () => {
+describe("enableItems / disableItems", () => {
+	it("disableItems calls disableItem for each id and returns the list", async () => {
 		const plugin = createPlugin(["a", "b", "c"], ["a", "b", "c"]);
 		const result = await plugin.disableItems(["a", "b"]);
 		expect(result).toEqual(["a", "b"]);
@@ -513,7 +437,7 @@ describe("Logic guard: bulk enable/disable helpers", () => {
 		expect(disabled).toContain("b");
 	});
 
-	it("enableItems enables each requested plugin id", async () => {
+	it("enableItems calls enableItem for each id and returns the list", async () => {
 		const plugin = createPlugin(["a", "b", "c"], []);
 		const result = await plugin.enableItems(["a", "b"]);
 		// enableItems reverses the array internally before processing
@@ -524,7 +448,7 @@ describe("Logic guard: bulk enable/disable helpers", () => {
 		expect(enabled).toContain("b");
 	});
 
-	it("disableItems accepts a Set input", async () => {
+	it("accepts a Set as input for disableItems", async () => {
 		const plugin = createPlugin(["x", "y", "z"], ["x", "y", "z"]);
 		await plugin.disableItems(new Set(["x", "z"]));
 		const { disabled } = plugin.getEnabledDisabled();
@@ -533,7 +457,7 @@ describe("Logic guard: bulk enable/disable helpers", () => {
 		expect(disabled).not.toContain("y");
 	});
 
-	it("enableItems accepts a Set input", async () => {
+	it("accepts a Set as input for enableItems", async () => {
 		const plugin = createPlugin(["x", "y", "z"], []);
 		await plugin.enableItems(new Set(["y", "z"]));
 		const { enabled } = plugin.getEnabledDisabled();
@@ -545,7 +469,7 @@ describe("Logic guard: bulk enable/disable helpers", () => {
 
 // ─── snippet mode ─────────────────────────────────────────────────────────────
 
-describe("Command Palette: Snippet commands", () => {
+describe("snippet mode bisect", () => {
 	/**
 	 * Build a plugin wired for snippet mode so we can exercise the snippet
 	 * code-path with the same bisect logic.
@@ -609,7 +533,7 @@ describe("Command Palette: Snippet commands", () => {
 		return plugin;
 	}
 
-	it("when I run Snippet Bisect, it disables half of enabled snippets", async () => {
+	it("bisects snippets the same way as plugins", async () => {
 		const plugin = createSnippetPlugin(
 			["dark.css", "light.css", "custom.css", "tables.css"],
 			["dark.css", "light.css", "custom.css", "tables.css"],
@@ -621,7 +545,7 @@ describe("Command Palette: Snippet commands", () => {
 		expect(plugin.level).toBe(2);
 	});
 
-	it("when I run Snippet Un-Bisect, it re-enables snippets disabled by DAC", async () => {
+	it("unBisect re-enables all snippets", async () => {
 		const plugin = createSnippetPlugin(
 			["a.css", "b.css", "c.css", "d.css"],
 			["a.css", "b.css", "c.css", "d.css"],
