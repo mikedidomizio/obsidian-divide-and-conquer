@@ -405,8 +405,8 @@ describe("Logic guard: getCurrentState history initialisation", () => {
 		const { enabled, disabled } = plugin.getCurrentState();
 
 		expect(enabled).toContain("a");
-		expect(disabled.has("b")).toBe(true);
-		expect(disabled.has("c")).toBe(true);
+		expect(disabled?.has("b")).toBe(true);
+		expect(disabled?.has("c")).toBe(true);
 		// disabledState was created
 		expect(plugin.disabledState).toHaveLength(1);
 	});
