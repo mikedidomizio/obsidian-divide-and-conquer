@@ -341,8 +341,16 @@ export default class divideAndConquer extends Plugin {
 
 		this.addCommands();
 		this.app.workspace.onLayoutReady(() => {
-			const appContainer = activeDocument.getElementsByClassName("app-container").item(0) as HTMLDivElement;
-			this.enabledColor ??= tinycolor(simpleCalc(appContainer.getCssPropertyValue("--checkbox-color"))).spin(180).toHexString();
+			// activeDocument follows whichever Obsidian window has focus, and not every document
+			// it can point at has an .app-container (a popout part-way through setup, for
+			// instance). Fall back to the body, which carries the same theme variables.
+			const styleSource = activeDocument.getElementsByClassName("app-container").item(0) as HTMLElement | null
+				?? activeDocument.body;
+			const checkboxColor = styleSource?.getCssPropertyValue?.("--checkbox-color");
+			if (!checkboxColor) {
+				return;
+			}
+			this.enabledColor ??= tinycolor(simpleCalc(checkboxColor)).spin(180).toHexString();
 			this.disabledColor ??= tinycolor(this.enabledColor).darken(35).toHexString();
 		});
 	}
