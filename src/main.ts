@@ -1,4 +1,4 @@
-import {Notice, Plugin, SettingsTab} from "obsidian";
+import {Notice, Plugin, SettingsSubPage, SettingsTab} from "obsidian";
 import type {Composed, Func, Mode} from "./util";
 import {
 	DACSettings,
@@ -9,14 +9,10 @@ import {
 import {
 	Modes,
 	compose,
-	getSnippetItems,
-	makeArray,
 	queryText,
-	removeSetupDebugNotice,
-	simpleCalc
+	removeSetupDebugNotice
 } from "./util";
 import {around} from "monkey-around";
-import tinycolor from "tinycolor2";
 
 const CSS_DELAY = 200;
 
@@ -164,6 +160,16 @@ const UIButtons: DACButton[] = [
 const numberOfTextElements = 1;
 const numberOfButtonsAndTextElements = UIButtons.length + numberOfTextElements;
 
+/**
+ * Where our controls go on a page, and how they get there. Obsidian hands us three different
+ * shapes of page to attach to, so work that out once instead of branching at every step.
+ */
+type ControlsHost = {
+	/** The element we insert into, and therefore the only place a stale copy can be hiding. */
+	root: HTMLElement;
+	place: (controls: HTMLElement) => void;
+};
+
 export default class divideAndConquer extends Plugin {
 	declare settings: typeof DEFAULT_SETTINGS;
 	manifests = this.app.plugins.manifests;
@@ -172,9 +178,6 @@ export default class divideAndConquer extends Plugin {
 	 * @private
 	 */
 	private skipNextReload = false;
-	enabledColor: string | null = null;
-	disabledColor: string | null = null;
-	getItemEls!: () => Element[];
 	getAllItems!: () => Set<NameNID>;
 	getEnabledFromObsidian!: () => Set<string>;
 	enableItem!: (item: string) => Promise<unknown>;
@@ -196,6 +199,12 @@ export default class divideAndConquer extends Plugin {
 	mode2Controls: Map<Mode, HTMLElement[]> = new Map();
 	mode2Session: Map<Mode, BisectSession> = new Map();
 	private mode2BulkToggleMode: Map<Mode, BulkToggleModeState> = new Map();
+
+	/** Undoes our wrapper on the settings sub-page the user currently has open, if any. */
+	private uninstallSubPageHook: (() => void) | null = null;
+
+	/** Modes we have already complained about, so a re-render does not spam the console. */
+	private warnedAboutMissingHost: Set<Mode> = new Set();
 
 	get controls() {
 		return this.mode2Controls.get(this.mode) ?? [];
@@ -267,21 +276,33 @@ export default class divideAndConquer extends Plugin {
 		});
 
 		for (const [mode, tab] of this.mode2Tab.entries()) {
-			this.register(around(tab, {display: this.overrideDisplay.bind(this, mode, tab)}));
+			this.mode2Refresh.set(mode, () => {
+				this.setMode(mode);
+				void tab.reload().then(() => this.rerenderTab(tab));
+			});
+
+			// Obsidian 1.13 rebuilt its own settings tabs to render from a list of definitions:
+			// opening one calls renderTab(), and display() is now only the compatibility path for
+			// third-party tabs. Hook whichever this build actually calls, or our controls never
+			// make it onto the page.
+			this.register(around(tab, {display: this.overrideRender.bind(this, mode, tab)}));
+			if (typeof tab.renderTab === "function") {
+				const renderingTab = tab as SettingsTab & { renderTab: (...args: unknown[]) => void };
+				this.register(around(renderingTab, {renderTab: this.overrideRender.bind(this, mode, tab)}));
+			}
 		}
 
-		this.getItemEls = () => {
-			switch (this.mode) {
-				case "plugins": {
-					const installedContainer = this.tab?.containerEl.find(".installed-plugins-container");
-					return installedContainer ? makeArray(installedContainer.children) : [];
-				}
-				case "snippets":
-					return getSnippetItems(this.tab as SettingsTab);
-				default:
-					throw new Error(`Unknown mode`);
-			}
-		};
+		// Obsidian 1.13 also moved the CSS snippets off the Appearance page and onto a sub-page
+		// you click into. That page is a throwaway object with its own container, so neither the
+		// Appearance tab nor the hooks above ever see it — follow the navigation instead.
+		const settingModal = this.app.setting;
+		if (typeof settingModal.openPage === "function") {
+			const navigableModal = settingModal as typeof settingModal & {
+				openPage: (page: SettingsSubPage) => void;
+			};
+			this.register(around(navigableModal, {openPage: this.overrideOpenPage.bind(this)}));
+			this.register(() => this.stopFollowingSubPage());
+		}
 
 		this.getAllItems = () => {
 			switch (this.mode) {
@@ -340,19 +361,6 @@ export default class divideAndConquer extends Plugin {
 		};
 
 		this.addCommands();
-		this.app.workspace.onLayoutReady(() => {
-			// activeDocument follows whichever Obsidian window has focus, and not every document
-			// it can point at has an .app-container (a popout part-way through setup, for
-			// instance). Fall back to the body, which carries the same theme variables.
-			const styleSource = activeDocument.getElementsByClassName("app-container").item(0) as HTMLElement | null
-				?? activeDocument.body;
-			const checkboxColor = styleSource?.getCssPropertyValue?.("--checkbox-color");
-			if (!checkboxColor) {
-				return;
-			}
-			this.enabledColor ??= tinycolor(simpleCalc(checkboxColor)).spin(180).toHexString();
-			this.disabledColor ??= tinycolor(this.enabledColor).darken(35).toHexString();
-		});
 	}
 
 	public override async loadData() {
@@ -365,11 +373,20 @@ export default class divideAndConquer extends Plugin {
 		await super.saveData(this.settings);
 	}
 
-	private addControls() {
-		const heading = this.getControlHeading();
-		const legacyControlContainer = this.getControlContainer();
-		if (!heading && !legacyControlContainer) {
+	private addControls(subPageContainer?: HTMLElement) {
+		const host = subPageContainer
+			? this.getSubPageControlsHost(subPageContainer)
+			: this.getTabControlsHost();
+		if (!host) {
+			this.warnIfControlsHaveNowhereToGo(subPageContainer ?? this.tab?.containerEl);
 			return;
+		}
+
+		// Obsidian reconciles its own setting items in place instead of emptying the container,
+		// so a re-render can leave our previous controls behind. Ours are a foreign node in its
+		// tree; clear them out before adding them back.
+		for (const stale of Array.from(host.root.querySelectorAll(".dac-controls-root"))) {
+			stale.remove();
 		}
 
 		if (!this.mode2Controls.has(this.mode)) {
@@ -434,18 +451,77 @@ export default class divideAndConquer extends Plugin {
 		}
 
 		controlsRoot.appendChild(buttonsRow);
-		if (heading?.parentElement) {
-			heading.parentElement.insertBefore(controlsRoot, heading.nextSibling);
+		host.place(controlsRoot);
+	}
+
+	/** A settings tab's own page: our controls sit directly under its heading. */
+	private getTabControlsHost(): ControlsHost | undefined {
+		const heading = this.getControlHeading();
+		const headingParent = heading?.parentElement;
+		if (heading && headingParent) {
+			return {
+				root: headingParent,
+				place: (controls) => headingParent.insertBefore(controls, heading.nextSibling),
+			};
+		}
+
+		const controlContainer = this.getControlContainer() ?? heading?.querySelector(".setting-item-control");
+		if (!controlContainer) {
+			return undefined;
+		}
+		return {
+			root: controlContainer as HTMLElement,
+			place: (controls) => controlContainer.appendChild(controls),
+		};
+	}
+
+	/**
+	 * A 1.13 sub-page. It carries no heading of its own — the page title lives in the modal's
+	 * titlebar — so our controls go at the top of its group, above the search and the items.
+	 */
+	private getSubPageControlsHost(container: HTMLElement): ControlsHost {
+		const group = container.querySelector<HTMLElement>(".setting-group") ?? container;
+		return {
+			root: group,
+			place: (controls) => group.insertBefore(controls, group.firstChild),
+		};
+	}
+
+	/**
+	 * When Obsidian rearranges its settings pages our controls stop appearing, and they do it
+	 * quietly: the hook still runs, it just finds nowhere to put anything. Say so once, so the
+	 * next person to hit this reads it in the console instead of guessing.
+	 *
+	 * Only complain when the page in front of the user is actually listing the items we are
+	 * meant to be controlling. A page that lists none of them is simply not our page — on
+	 * Obsidian 1.13 that describes Appearance itself, since the snippets moved to a sub-page.
+	 */
+	private warnIfControlsHaveNowhereToGo(container: HTMLElement | undefined) {
+		if (!container || this.warnedAboutMissingHost.has(this.mode)) {
+			return;
+		}
+		if (!this.pageIsListingOurItems(container)) {
 			return;
 		}
 
-		if (legacyControlContainer) {
-			legacyControlContainer.appendChild(controlsRoot);
-			return;
-		}
+		this.warnedAboutMissingHost.add(this.mode);
+		console.warn(
+			`Divide and Conquer: the "${this.tab?.heading}" settings page is listing ${this.mode}, ` +
+			"but there is nowhere to attach the bulk controls, so they will not appear. " +
+			"Obsidian's settings layout has most likely changed.",
+		);
+	}
 
-		const controlContainer = heading?.querySelector(".setting-item-control");
-		controlContainer?.appendChild(controlsRoot);
+	/** Does this page show at least one of the plugins or snippets we manage? */
+	private pageIsListingOurItems(container: HTMLElement) {
+		const names = [...this.getAllItems()].map((item) => item.name).filter(Boolean);
+
+		// Obsidian appends the version and author to a plugin's name, so match the start of the
+		// row rather than the whole of it.
+		return Array.from(container.querySelectorAll(".setting-item-name")).some((row) => {
+			const rowName = row.textContent?.trim() ?? "";
+			return names.some((name) => rowName.startsWith(name));
+		});
 	}
 
 	private addCommands() {
@@ -987,30 +1063,87 @@ export default class divideAndConquer extends Plugin {
 		text.setText(`The ${this.getPluralLabel()} below are enabled. Are you still having issues?`);
 	}
 
-	private overrideDisplay(mode: Mode, tab: SettingsTab, old: (...args: unknown[]) => void) {
-		return (function display(this: divideAndConquer, ...args: unknown[]) {
+	/**
+	 * Wraps whichever method Obsidian uses to render a settings tab, so our controls go back
+	 * onto the page afterwards.
+	 *
+	 * Note what this deliberately does not do: reload. Rendering is Obsidian's call, not ours —
+	 * and `reload()` (loadManifests) ends in didChange(), which is exactly what makes Obsidian
+	 * re-render the tab. Reloading from here would spin forever. Reloading belongs to
+	 * `refreshTab`, which runs after our own bulk operations.
+	 */
+	private overrideRender(mode: Mode, tab: SettingsTab, old: (...args: unknown[]) => void) {
+		return (function render(this: divideAndConquer, ...args: unknown[]) {
 			this.setMode(mode);
-			this.refreshTab = () => {
-				this.setMode(mode);
-				void tab.reload().then(() => {
-					old.apply(tab, args);
-					this.addControls();
-					this.colorizeIgnoredToggles();
-					this.attachContainerToggleListener(mode, tab);
-				});
-			};
-			this.refreshTab?.();
-		}).bind(this, tab);
+			old.apply(tab, args);
+			this.addControls();
+			this.attachContainerToggleListener(mode, tab.containerEl);
+		}).bind(this);
 	}
 
 	/**
-	 * Attach a single delegated click listener on the tab container so that clicking ANY
+	 * Wraps the navigation into a settings sub-page, so we can then follow that page's own
+	 * rendering the same way we follow a tab's. Obsidian rebuilds the page object on every
+	 * visit, so the previous page's wrapper is dropped as we install the new one.
+	 */
+	private overrideOpenPage(old: (page: SettingsSubPage) => void) {
+		const settingModal = this.app.setting;
+		return (function openPage(this: divideAndConquer, page: SettingsSubPage) {
+			const mode = this.getModeForHeading(page.title);
+			this.stopFollowingSubPage();
+			if (mode !== undefined) {
+				this.uninstallSubPageHook = around(page, {
+					display: this.overrideSubPageRender.bind(this, mode, page),
+				});
+			}
+			old.call(settingModal, page);
+		}).bind(this);
+	}
+
+	/** The sub-page equivalent of {@link overrideRender}, and it must not reload either. */
+	private overrideSubPageRender(mode: Mode, page: SettingsSubPage, old: (...args: unknown[]) => void) {
+		return (function display(this: divideAndConquer, ...args: unknown[]) {
+			this.setMode(mode);
+			old.apply(page, args);
+			this.addControls(page.containerEl);
+			this.attachContainerToggleListener(mode, page.containerEl);
+		}).bind(this);
+	}
+
+	private stopFollowingSubPage() {
+		this.uninstallSubPageHook?.();
+		this.uninstallSubPageHook = null;
+	}
+
+	/** Which of our modes, if any, owns the tab or sub-page carrying this title. */
+	private getModeForHeading(title: string | undefined) {
+		if (!title) {
+			return undefined;
+		}
+		for (const [mode, tab] of this.mode2Tab.entries()) {
+			if (tab.heading === title) {
+				return mode;
+			}
+		}
+		return undefined;
+	}
+
+	/** Ask the tab to draw itself again, whichever era of settings tab it is. */
+	private rerenderTab(tab: SettingsTab) {
+		if (typeof tab.update === "function") {
+			tab.update();
+			return;
+		}
+		tab.display();
+	}
+
+	/**
+	 * Attach a single delegated click listener on the page container so that clicking ANY
 	 * plugin/snippet toggle resets the bulk-toggle mode state on the bulk-toggle buttons.
 	 * Using delegation means the listener survives tab re-renders — we only need to attach
-	 * it once per tab (guarded by a data attribute on the container element).
+	 * it once per container (guarded by a data attribute on the container element).
 	 */
-	private attachContainerToggleListener(mode: Mode, tab: SettingsTab) {
-		const container = tab.containerEl;
+	private attachContainerToggleListener(mode: Mode, container: HTMLElement) {
 		if (!container || container.dataset.dacToggleListenerAttached === "true") {
 			return;
 		}
@@ -1021,38 +1154,6 @@ export default class divideAndConquer extends Plugin {
 				this.handleManualItemToggle(mode);
 			}
 		});
-	}
-
-	private colorizeIgnoredToggles() {
-		const name2Toggle = this.createToggleMap(this.getItemEls());
-		const included = new Set([...(this.getIncludedItems())].map(m => m.name));
-
-		for (const [name, toggle] of name2Toggle) {
-			if (!included.has(name)) {
-				const colorToggle = () => {
-					if (toggle.classList.contains("is-enabled")) {
-						toggle.style.backgroundColor = this.enabledColor ?? "";
-					} else {
-						toggle.style.backgroundColor = this.disabledColor ?? "";
-					}
-				};
-				colorToggle();
-				toggle.addEventListener("click", colorToggle);
-			}
-		}
-	}
-
-	private createToggleMap(items: Element[]) {
-		const name2Toggle = new Map<string, HTMLDivElement>();
-		for (let i = 0; i < items.length; i++) {
-			const child = items[i];
-			const name = (child.querySelector(".setting-item-name") as HTMLDivElement)?.innerText;
-			const toggle = child.querySelector(".setting-item-control")?.querySelector(".checkbox-container") as HTMLDivElement;
-			if (name && toggle) {
-				name2Toggle.set(name, toggle);
-			}
-		}
-		return name2Toggle;
 	}
 
 	private wrapCall(mode: Mode, key: keyof divideAndConquer) {

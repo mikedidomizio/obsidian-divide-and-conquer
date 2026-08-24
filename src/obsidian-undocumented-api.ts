@@ -30,6 +30,12 @@ declare module "obsidian" {
 		};
 		setting: {
 			settingTabs: { id: string, containerEl: HTMLElement }[];
+
+			/**
+			 * Obsidian 1.13+ can push a settings sub-page in front of a tab — Appearance is
+			 * where the CSS snippets moved. Optional, as older builds have no sub-pages.
+			 */
+			openPage?(page: SettingsSubPage): void;
 		}
 	}
 
@@ -55,11 +61,33 @@ declare module "obsidian" {
 		},
 	}
 
+	/**
+	 * A settings sub-page, new in Obsidian 1.13. It is built fresh each time the user clicks
+	 * into it and has its own container, separate from the tab it was reached from.
+	 */
+	interface SettingsSubPage {
+		containerEl: HTMLElement;
+
+		/** The page's name in the modal titlebar, e.g. "CSS snippets". */
+		title?: string;
+
+		display(...args: unknown[]): void;
+	}
+
 	interface SettingsTab {
 		containerEl: HTMLElement;
 		navEl: HTMLElement;
 
 		display(...args: unknown[]): void;
+
+		/**
+		 * Obsidian 1.13+ renders its own settings tabs from a list of definitions rather than
+		 * through display(); renderTab() is what actually runs, and update() rebuilds the
+		 * definitions and re-renders. Optional, as older builds have neither.
+		 */
+		renderTab?(...args: unknown[]): void;
+
+		update?(): void;
 
 		hide(): unknown;
 

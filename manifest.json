@@ -2,7 +2,7 @@
 	"id": "obsidian-divide-and-conquer",
 	"name": "Divide and Conquer",
 	"version": "2.2.1",
-	"minAppVersion": "0.13.19",
+	"minAppVersion": "1.2.0",
 	"description": "Provides commands for bulk enabling/disabling of plugins. Useful for debugging when you have many plugins.",
 	"author": "Mike DiDomizio",
 	"isDesktopOnly": false
