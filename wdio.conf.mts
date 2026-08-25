@@ -1,36 +1,20 @@
 import * as path from "node:path";
+import {obsidianVersions} from "./tests/e2e/obsidian-versions.mjs";
 
 /**
  * End-to-end tests run the real Obsidian app against a throwaway vault (see
  * `tests/e2e/vaults/simple`) with this plugin installed from `dist/`, so run
  * `npm run build:production` before `npm run test:e2e`.
  *
- * Obsidian ships as two separately-versioned parts: the "app" (the JavaScript
- * bundle, which auto-updates) and the "installer" (the Electron binary, which
- * does not). `browserVersion` picks the app; `installerVersion` picks the
- * binary. See https://jesse-r-s-hines.github.io/wdio-obsidian-service/
+ * `browserVersion` picks Obsidian's app version and `installerVersion` its
+ * Electron binary; which versions those are lives in
+ * `tests/e2e/obsidian-versions.mjs`, alongside the OBSIDIAN_VERSIONS override.
+ * See https://jesse-r-s-hines.github.io/wdio-obsidian-service/
  */
 
 const cacheDir = path.resolve(".obsidian-cache");
 
-/**
- * [appVersion, installerVersion] pairs to test against. Obsidian 1.13 rebuilt
- * the settings UI — tabs render from definitions and CSS snippets moved to
- * their own sub-page — so 1.12 and 1.13 exercise genuinely different code paths
- * in `addControls`. Versions must be exact: "1.12" is not resolvable.
- *
- * Override with OBSIDIAN_VERSIONS, e.g.
- *   OBSIDIAN_VERSIONS="latest" npm run test:e2e
- *   OBSIDIAN_VERSIONS="1.12.7/1.12.7 latest" npm run test:e2e
- */
-const defaultVersions = ["1.12.7", "1.13.7"];
-const versions = (process.env.OBSIDIAN_VERSIONS ?? defaultVersions.join(" "))
-	.split(/\s+/)
-	.filter(Boolean)
-	.map((spec) => {
-		const [appVersion, installerVersion = "latest"] = spec.split("/");
-		return {appVersion, installerVersion};
-	});
+const versions = obsidianVersions();
 
 export const config: WebdriverIO.Config = {
 	runner: "local",

@@ -26,12 +26,12 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .obsidian-cache
-          key: obsidian-cache-${{ runner.os }}-${{ hashFiles('wdio.conf.mts') }}
+          key: obsidian-cache-${{ runner.os }}-${{ hashFiles('tests/e2e/obsidian-versions.mjs') }}
           restore-keys: obsidian-cache-${{ runner.os }}-
 
       # Obsidian is an Electron app and needs a display server.
       - name: Run end-to-end tests
-        run: xvfb-run --auto-servernum npm run test:e2e
+        run: npm run test:e2e:headless
 
       - name: Upload logs on failure
         if: failure()

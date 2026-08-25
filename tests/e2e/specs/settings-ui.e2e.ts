@@ -1,4 +1,5 @@
 import {browser, expect, $, $$} from "@wdio/globals";
+import {SETTINGS_SUB_PAGE_VERSION, isAtLeast} from "../obsidian-versions.mjs";
 import {
 	SETTINGS_MODAL,
 	buttonLabels,
@@ -46,10 +47,11 @@ describe("bulk controls on Obsidian's own settings pages", function() {
 	it("adds controls wherever this version keeps the CSS snippets", async function() {
 		const usedSubPage = await openCssSnippets();
 
-		// 1.13 moved the snippets onto their own sub-page; 1.12 lists them on
-		// the Appearance page itself. Either way the controls follow them.
+		// 1.13 moved the snippets onto their own sub-page; every version before it
+		// lists them on the Appearance page itself. Either way the controls
+		// follow them.
 		const version = await browser.getObsidianVersion();
-		expect(usedSubPage).toBe(!version.startsWith("1.12"));
+		expect(usedSubPage).toBe(isAtLeast(version, SETTINGS_SUB_PAGE_VERSION));
 
 		await expect($(CONTROLS)).toExist();
 		expect(await buttonLabels(CONTROLS)).toEqual(BUTTONS);

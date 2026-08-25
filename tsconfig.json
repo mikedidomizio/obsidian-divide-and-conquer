@@ -18,6 +18,11 @@
 		"noPropertyAccessFromIndexSignature": false,
 		"isolatedModules": true,
 		"esModuleInterop": true,
+		// tests/min-app-version.test.ts reads manifest.json and versions.json, and
+		// imports the version pins from tests/e2e/obsidian-versions.mjs - plain JS
+		// so the bare-node verification script can import it too.
+		"resolveJsonModule": true,
+		"allowJs": true,
 		"importHelpers": true,
 		"skipLibCheck": true,
 		"forceConsistentCasingInFileNames": true

@@ -3,6 +3,8 @@
 	"compilerOptions": {
 		// wdio ships its globals (browser, $, expect, describe/it) as ambient types.
 		"moduleResolution": "bundler",
+		// tests/e2e/obsidian-versions.mjs is plain JS so bare node can import it too.
+		"allowJs": true,
 		"types": [
 			"node",
 			"@wdio/globals/types",
@@ -12,7 +14,7 @@
 	},
 	// src is included for the `obsidian` module augmentations in
 	// src/obsidian-undocumented-api.ts and the plugin's own type.
-	"include": ["src/**/*.ts", "tests/e2e/**/*.ts", "wdio.conf.mts"],
+	"include": ["src/**/*.ts", "tests/e2e/**/*.ts", "tests/e2e/**/*.mjs", "wdio.conf.mts"],
 	"exclude": [],
 
 	"$schema": "https://json.schemastore.org/tsconfig"

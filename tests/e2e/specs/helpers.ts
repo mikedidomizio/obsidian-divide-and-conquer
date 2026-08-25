@@ -86,9 +86,27 @@ async function enabledSnippets(): Promise<string[]> {
 	);
 }
 
-/** Runs one of this plugin's commands. Use the `expect*` helpers to wait on it. */
+/**
+ * Runs one of this plugin's commands and waits for it to finish.
+ *
+ * Obsidian fires command callbacks without awaiting them, so
+ * `browser.executeObsidianCommand` returns while the bulk enable/disable work is
+ * still in flight - and the next command would then start on top of it. The
+ * callback does return a promise, so invoke it through the command registry and
+ * await that instead.
+ */
 export async function runDacCommand(id: string): Promise<void> {
-	await browser.executeObsidianCommand(`obsidian-divide-and-conquer:${id}`);
+	await browser.executeObsidian(async ({app}, commandId) => {
+		const registry = (app.commands as unknown as {
+			commands: Record<string, {callback?: () => unknown} | undefined>
+		}).commands;
+
+		const command = registry[commandId];
+		if (!command?.callback) {
+			throw new Error(`No such command: ${commandId}`);
+		}
+		await command.callback();
+	}, `obsidian-divide-and-conquer:${id}`);
 }
 
 /**
@@ -102,12 +120,12 @@ async function waitForEnabled(
 	expected: readonly string[],
 ): Promise<void> {
 	let seen: string[] = [];
-	const matches = async () => {
+	const sampleMatches = async () => {
 		seen = await read();
 		return seen.length === expected.length && seen.every((id, i) => id === expected[i]);
 	};
 
-	await browser.waitUntil(matches, {
+	await browser.waitUntil(sampleMatches, {
 		timeout: 15_000,
 		interval: 200,
 		timeoutMsg: `expected ${what} [${expected.join(", ")}] to be enabled, but found [${seen.join(", ")}]`,
