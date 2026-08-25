@@ -23,6 +23,9 @@
 		"forceConsistentCasingInFileNames": true
 	},
 	"include": ["src/**/*.ts", "tests/**/*.ts", "vitest.config.ts"],
+	// End-to-end tests run under WebdriverIO, not vitest, and need their own
+	// globals — see tsconfig.e2e.json.
+	"exclude": ["tests/e2e"],
 
 	"$schema": "https://json.schemastore.org/tsconfig"
 }

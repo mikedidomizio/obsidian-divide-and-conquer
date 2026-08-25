@@ -31,6 +31,10 @@ declare module "obsidian" {
 		setting: {
 			settingTabs: { id: string, containerEl: HTMLElement }[];
 
+			open(): void;
+			close(): void;
+			openTabById(id: string): void;
+
 			/**
 			 * Obsidian 1.13+ can push a settings sub-page in front of a tab — Appearance is
 			 * where the CSS snippets moved. Optional, as older builds have no sub-pages.

@@ -1,0 +1,19 @@
+{
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		// wdio ships its globals (browser, $, expect, describe/it) as ambient types.
+		"moduleResolution": "bundler",
+		"types": [
+			"node",
+			"@wdio/globals/types",
+			"@wdio/mocha-framework",
+			"wdio-obsidian-service"
+		]
+	},
+	// src is included for the `obsidian` module augmentations in
+	// src/obsidian-undocumented-api.ts and the plugin's own type.
+	"include": ["src/**/*.ts", "tests/e2e/**/*.ts", "wdio.conf.mts"],
+	"exclude": [],
+
+	"$schema": "https://json.schemastore.org/tsconfig"
+}

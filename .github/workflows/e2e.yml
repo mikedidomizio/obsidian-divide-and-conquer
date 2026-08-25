@@ -1,0 +1,42 @@
+name: E2E
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  E2E:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.x
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Obsidian downloads are large and version-pinned, so keep them between runs.
+      - name: Cache Obsidian installers
+        uses: actions/cache@v4
+        with:
+          path: .obsidian-cache
+          key: obsidian-cache-${{ runner.os }}-${{ hashFiles('wdio.conf.mts') }}
+          restore-keys: obsidian-cache-${{ runner.os }}-
+
+      # Obsidian is an Electron app and needs a display server.
+      - name: Run end-to-end tests
+        run: xvfb-run --auto-servernum npm run test:e2e
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-logs
+          path: logs/
+          if-no-files-found: ignore
