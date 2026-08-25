@@ -227,6 +227,25 @@ export async function openCssSnippets(): Promise<boolean> {
 	return false;
 }
 
+/**
+ * Runs `action` from the main Obsidian window, then switches back to wherever
+ * you were. `browser.executeObsidian` only works from the main window, and on
+ * 1.13 the settings live in a separate one.
+ */
+export async function fromMainWindow<T>(action: () => Promise<T>): Promise<T> {
+	const current = await browser.getWindowHandle();
+	if (!mainWindow || current === mainWindow) {
+		return await action();
+	}
+
+	await browser.switchToWindow(mainWindow);
+	try {
+		return await action();
+	} finally {
+		await browser.switchToWindow(current);
+	}
+}
+
 /** Closes Settings and returns to the main Obsidian window. */
 export async function closeSettings(): Promise<void> {
 	const current = await browser.getWindowHandle();

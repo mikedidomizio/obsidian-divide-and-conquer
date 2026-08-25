@@ -42,12 +42,12 @@ Your change will require tests if it adds new behavior or changes existing behav
 - `tests/util.test.ts` covers utility behavior and UI-adjacent helper logic.
 - Prefer user-visible test names that read like user action and outcomes.
 
-### End-to-end tests
+### E2E tests
 
-The unit tests run against a mocked Obsidian, which cannot tell us whether the
-plugin still works in a *real* Obsidian - and this plugin lives on undocumented
-APIs that Obsidian changes between releases. The end-to-end tests fill that gap:
-they launch the real desktop app via
+The current unit tests run against a mocked Obsidian, which cannot tell us
+whether the plugin still works in a *real* Obsidian - and this plugin lives on
+undocumented APIs that Obsidian changes between releases. The E2E tests fill
+that gap: they launch the real desktop app via
 [wdio-obsidian-service](https://jesse-r-s-hines.github.io/wdio-obsidian-service/),
 install the built plugin into a throwaway vault, and drive it.
 
@@ -59,23 +59,29 @@ That builds `dist/` first, then downloads and runs each pinned Obsidian version.
 The first run downloads a few hundred MB into `.obsidian-cache/` (gitignored);
 later runs reuse it.
 
-- `tests/e2e/obsidian-versions.mjs` pins the versions under test - the one
-  place to change them, shared by `wdio.conf.mts`, the verification script
-  below, and the CI cache key. Three are pinned: the oldest version the
-  plugin supports, plus one 1.12 and one 1.13, because 1.13 rebuilt the
-  settings UI - tabs render from definitions rather than `display()`, and CSS
-  snippets moved onto their own sub-page - so the pins take different paths
-  through `addControls`. `SETTINGS_SUB_PAGE_VERSION` in the same file names
-  that dividing line, and the specs branch on it rather than on literal
-  version numbers. Versions must be exact; `"1.12"` will not resolve.
-- The floor pin guards the `minAppVersion` in `manifest.json`, and 1.0.3 is as
-  low as this suite goes: wdio-obsidian-service hard-codes
-  `minSupportedObsidianVersion = "1.0.3"` and throws before it downloads
-  anything older. The plugin may well work further back - the releases before
-  2.2.1 declared 0.13.19 - but that is an untested claim, so the manifest only
-  promises what the suite can demonstrate.
+- `tests/e2e/obsidian-versions.mjs` pins the versions under test and is the
+  only place they are written down - `wdio.conf.mts`, the verification script
+  below, and the CI cache key all read it. Two things decide the list: the
+  oldest version the plugin claims to support, and the settings-UI rewrite
+  described below. Nothing else in the suite hard-codes a version, so adding
+  or dropping one is a single-line change. Versions must be exact - a bare
+  minor like `"1.13"` will not resolve.
+- At some point Obsidian rebuilt its settings UI: tabs began rendering from a
+  list of definitions rather than through `display()`, and the CSS snippets
+  moved off the Appearance page onto their own sub-page you click into. Those
+  are two genuinely different paths through `addControls`, so the pins have to
+  straddle the change. `SETTINGS_SUB_PAGE_VERSION` names where the line falls
+  and the specs branch on it, never on literal version numbers - so if the
+  line turns out to be somewhere else, that constant is the only thing to
+  move. See "where the settings UI changed" below for what is actually known.
+- The floor pin guards the `minAppVersion` in `manifest.json`, and it is also
+  as low as this suite can go: wdio-obsidian-service hard-codes
+  `minSupportedObsidianVersion` and throws before it downloads anything older.
+  The plugin may well work further back - older releases claimed to - but that
+  is an untested claim, so the manifest only promises what the suite can
+  demonstrate. `tests/min-app-version.test.ts` keeps the two in step.
 
-  If you raise `minAppVersion`, move this pin with it, and check the new floor
+  If you move `minAppVersion`, move this pin with it, and check the new floor
   is downloadable first: roughly half of Obsidian's patch releases were
   Insiders betas published only as asar archives behind an Obsidian login, and
   obsidian-launcher cannot fetch those unattended.
@@ -86,7 +92,7 @@ later runs reuse it.
   the pin is there to prove the version we advertise genuinely works.
 - To run against something else without editing that file:
   `OBSIDIAN_VERSIONS="latest" npm run test:e2e`, or pin the Electron installer
-  too with `OBSIDIAN_VERSIONS="1.12.7/1.12.7"`.
+  too with `OBSIDIAN_VERSIONS="<app>/<installer>"`.
 - `tests/e2e/vaults/simple` is the fixture vault: four inert plugins and four
   CSS snippets for the bulk commands and bisect to act on.
 - `tests/e2e/specs/helpers.ts` resets that vault between tests. It also excludes
@@ -116,29 +122,49 @@ it.
 
 #### Proving every version is actually covered
 
-A suite that boots three Obsidians but only ever exercises version-agnostic
-code would pass just as happily with two of them switched off, and the
+A suite that boots several Obsidians but only ever exercises version-agnostic
+code would pass just as happily with all but one switched off, and the
 reporter's version banner would not give it away. `npm run test:e2e:verify`
 checks the claim directly: it breaks a version-specific hook in `src/main.ts`,
-one at a time, and asserts that exactly the versions that own it fail.
+one at a time, and asserts that exactly the versions that own it fail. Every
+row has to line up:
 
 ```text
-ok   1.0.3   pass none (baseline)
-ok   1.12.7  pass none (baseline)
-ok   1.13.7  pass none (baseline)
-ok   1.0.3   pass break the sub-page hook (1.13.0+ only)
-ok   1.12.7  pass break the sub-page hook (1.13.0+ only)
-ok   1.13.7  fail break the sub-page hook (1.13.0+ only)
-ok   1.0.3   fail break the display() hook (pre-1.13.0 only)
-ok   1.12.7  fail break the display() hook (pre-1.13.0 only)
-ok   1.13.7  pass break the display() hook (pre-1.13.0 only)
+ok   <old>  pass none (baseline)
+ok   <new>  pass none (baseline)
+ok   <old>  pass break the sub-page hook
+ok   <new>  fail break the sub-page hook
+ok   <old>  fail break the display() hook
+ok   <new>  pass break the display() hook
 ```
 
-`openPage` is 1.13+ only - it follows the CSS snippets sub-page - and `display`
-is pre-1.13 only, since 1.13 renders its own tabs through `renderTab`. The script
-restores `src/main.ts` and rebuilds `dist/` afterwards, failures included. If it
-ever reports that it cannot find the code it patches, the hooks have moved:
-update `MUTATIONS` in `scripts/verify-version-coverage.mjs`.
+`openPage` follows the CSS snippets sub-page and so exists only on the newer
+side; `display()` is the older side, since newer builds render their tabs
+through `renderTab` instead. The script restores `src/main.ts` and rebuilds
+`dist/` afterwards, failures included. If it ever reports that it cannot find
+the code it patches, the hooks have moved: update `MUTATIONS` in
+`scripts/verify-version-coverage.mjs`.
+
+#### Where the settings UI changed
+
+This is the one version fact worth writing down, because everything else in
+the suite is derived from it - and it is only partly pinned down:
+
+- **1.12.7 lists the CSS snippets on the Appearance page** and renders tabs
+  through `display()`. Verified by running the suite against it.
+- **1.13.7 puts the snippets on their own sub-page** and renders tabs through
+  `renderTab()`. Also verified.
+- **Which release in between actually changed it is not established.**
+  `SETTINGS_SUB_PAGE_VERSION` says 1.13.0, which is a guess consistent with
+  every observation so far, not something the suite has demonstrated. It could
+  be a late 1.12 patch.
+
+None of the plugin's behaviour depends on the guess: `addControls` feature-
+detects `openPage` and `renderTab` rather than comparing version numbers, so
+it takes the right path wherever the line really falls. The constant only
+decides what the *tests* expect. If you want to narrow it, add the candidate
+release to `DEFAULT_OBSIDIAN_VERSIONS` and run `npm run test:e2e:verify` - the
+mutation matrix will say which side of the line it sits on.
 
 ## Publishing
 

@@ -1,5 +1,5 @@
 /**
- * The Obsidian versions the end-to-end tests run against - the single source of
+ * The Obsidian versions the E2E tests run against - the single source of
  * truth for both `wdio.conf.mts` and `scripts/verify-version-coverage.mjs`.
  *
  * Plain JavaScript so the verification script, which runs on bare node, can
@@ -11,24 +11,35 @@
  * bundle, which auto-updates) and the "installer" (the Electron binary, which
  * does not). A spec is `appVersion` or `appVersion/installerVersion`.
  *
- * 1.13 rebuilt the settings UI - tabs render from definitions and CSS snippets
- * moved to their own sub-page - so 1.12 and 1.13 exercise genuinely different
- * code paths in `addControls`. `npm run test:e2e:verify` proves that both are
- * still covered. Versions must be exact: "1.12" is not resolvable.
+ * Two things decide this list. One version has to sit either side of the
+ * settings-UI rewrite (see `SETTINGS_SUB_PAGE_VERSION`), since the two eras
+ * take genuinely different paths through `addControls` and
+ * `npm run test:e2e:verify` proves both are still covered. And the oldest
+ * entry guards the `minAppVersion` in `manifest.json` - it is also as low as
+ * this suite can go, because wdio-obsidian-service hard-codes
+ * `minSupportedObsidianVersion` and throws before launching anything older.
+ * The plugin may well work further back; we simply cannot show it.
  *
- * 1.0.3 guards the floor declared by `minAppVersion` in `manifest.json`. It is
- * as low as this suite can go: wdio-obsidian-service hard-codes
- * `minSupportedObsidianVersion = "1.0.3"` and throws before launching anything
- * older, so the plugin may well work further back - we simply cannot show it.
+ * Versions must be exact: a bare minor like "1.13" is not resolvable.
  *
  * @type {readonly string[]}
  */
-export const DEFAULT_OBSIDIAN_VERSIONS = ["1.0.3", "1.12.7", "1.13.7"];
+export const DEFAULT_OBSIDIAN_VERSIONS = ["1.0.3", "1.13.7"];
 
 /**
- * The release that moved CSS snippets onto their own settings sub-page and
- * started rendering tabs from definitions instead of `display()`. Everything
- * older takes the other path through `addControls`.
+ * Where the settings UI changed: CSS snippets moved onto their own sub-page and
+ * tabs started rendering from definitions instead of through `display()`.
+ * Everything older takes the other path through `addControls`.
+ *
+ * The exact release is a guess. 1.12.7 has been observed on the old side and
+ * 1.13.7 on the new one; nothing has pinned down which release in between
+ * actually moved it, so this could belong to a late 1.12 patch instead.
+ *
+ * Nothing in `src/` depends on the guess - `addControls` feature-detects
+ * `openPage` and `renderTab` rather than comparing versions, so it takes the
+ * right path wherever the line really falls. This constant only decides what
+ * the tests expect. To narrow it, add a candidate release to
+ * `DEFAULT_OBSIDIAN_VERSIONS` and run `npm run test:e2e:verify`.
  */
 export const SETTINGS_SUB_PAGE_VERSION = "1.13.0";
 
@@ -63,7 +74,7 @@ export function isAtLeast(version, minimum) {
 /**
  * The versions to test, honouring the OBSIDIAN_VERSIONS override, e.g.
  *   OBSIDIAN_VERSIONS="latest" npm run test:e2e
- *   OBSIDIAN_VERSIONS="1.12.7/1.12.7 latest" npm run test:e2e
+ *   OBSIDIAN_VERSIONS="1.13.7/1.13.7 latest" npm run test:e2e
  *
  * @returns {{appVersion: string, installerVersion: string}[]}
  */

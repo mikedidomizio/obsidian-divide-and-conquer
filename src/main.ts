@@ -206,6 +206,15 @@ export default class divideAndConquer extends Plugin {
 	/** Modes we have already complained about, so a re-render does not spam the console. */
 	private warnedAboutMissingHost: Set<Mode> = new Set();
 
+	/**
+	 * Every controls root we have put into a settings page. Obsidian leaves a
+	 * plugin's DOM where it is when the plugin unloads, so we have to take ours
+	 * back out - and on 1.13 the settings can be in a separate window, whose
+	 * document this plugin cannot reach once unloaded. Hence keeping references
+	 * rather than querying for them later.
+	 */
+	private controlsRoots: Set<HTMLElement> = new Set();
+
 	get controls() {
 		return this.mode2Controls.get(this.mode) ?? [];
 	}
@@ -223,6 +232,7 @@ export default class divideAndConquer extends Plugin {
 	}
 
 	override onunload(): void {
+		this.removeControls();
 		this.saveData().catch(() => {
 			throw new Error('Could not save data');
 		});
@@ -386,6 +396,7 @@ export default class divideAndConquer extends Plugin {
 		// so a re-render can leave our previous controls behind. Ours are a foreign node in its
 		// tree; clear them out before adding them back.
 		for (const stale of Array.from(host.root.querySelectorAll(".dac-controls-root"))) {
+			this.controlsRoots.delete(stale as HTMLElement);
 			stale.remove();
 		}
 
@@ -451,7 +462,17 @@ export default class divideAndConquer extends Plugin {
 		}
 
 		controlsRoot.appendChild(buttonsRow);
+		this.controlsRoots.add(controlsRoot);
 		host.place(controlsRoot);
+	}
+
+	/** Takes our controls back off whatever settings pages they were added to. */
+	private removeControls() {
+		for (const root of this.controlsRoots) {
+			root.remove();
+		}
+		this.controlsRoots.clear();
+		this.mode2Controls.clear();
 	}
 
 	/** A settings tab's own page: our controls sit directly under its heading. */

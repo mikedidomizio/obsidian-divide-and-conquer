@@ -412,4 +412,54 @@ describe("our bulk controls on Obsidian's settings pages", () => {
 			expect(warnings).toEqual([]);
 		});
 	});
+	describe("when the user disables Divide and Conquer", () => {
+		// Obsidian unhooks a plugin's patches on unload, but it leaves whatever the plugin put
+		// into the DOM exactly where it is. Our controls outlived us: the buttons stayed on the
+		// settings page, still wired to a plugin that was no longer running.
+		it.each(OBSIDIAN_ERAS)(
+			"%s takes the controls off a settings tab",
+			async (_era, drawnBy) => {
+				const obsidian = await obsidianRunning(drawnBy, {
+					realControls: true,
+					appearanceBody: drawLegacyAppearancePage,
+				});
+				obsidian.userOpens(obsidian.appearanceTab);
+				const containerEl = obsidian.appearanceTab.containerEl as HTMLElement;
+				expect(containerEl.querySelectorAll(".dac-controls-root")).toHaveLength(1);
+
+				obsidian.plugin.onunload();
+
+				expect(containerEl.querySelectorAll(".dac-controls-root")).toHaveLength(0);
+			},
+		);
+
+		it("takes the controls off the CSS snippets sub-page too", async () => {
+			const obsidian = await obsidianRunning("renderTab", { realControls: true });
+			const snippetsPage = createCssSnippetsSubPage(["a.css"], obsidian.pageEvents);
+			obsidian.userClicksInto(snippetsPage);
+			expect(snippetsPage.containerEl.querySelectorAll(".dac-controls-root")).toHaveLength(1);
+
+			obsidian.plugin.onunload();
+
+			expect(snippetsPage.containerEl.querySelectorAll(".dac-controls-root")).toHaveLength(0);
+		});
+
+		it("clears them from every page at once, not just the one on screen", async () => {
+			const obsidian = await obsidianRunning("renderTab", {
+				realControls: true,
+				appearanceBody: drawLegacyAppearancePage,
+			});
+			obsidian.userOpens(obsidian.appearanceTab);
+			const snippetsPage = createCssSnippetsSubPage(["a.css"], obsidian.pageEvents);
+			obsidian.userClicksInto(snippetsPage);
+			const appearanceContainer = obsidian.appearanceTab.containerEl as HTMLElement;
+			expect(appearanceContainer.querySelectorAll(".dac-controls-root")).toHaveLength(1);
+			expect(snippetsPage.containerEl.querySelectorAll(".dac-controls-root")).toHaveLength(1);
+
+			obsidian.plugin.onunload();
+
+			expect(appearanceContainer.querySelectorAll(".dac-controls-root")).toHaveLength(0);
+			expect(snippetsPage.containerEl.querySelectorAll(".dac-controls-root")).toHaveLength(0);
+		});
+	});
 });
