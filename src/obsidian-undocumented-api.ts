@@ -38,6 +38,10 @@ declare module "obsidian" {
 			/**
 			 * Obsidian 1.13+ can push a settings sub-page in front of a tab — Appearance is
 			 * where the CSS snippets moved. Optional, as older builds have no sub-pages.
+			 *
+			 * Undocumented, but not guesswork: Obsidian declare it the same way in their own
+			 * importer plugin, labelled "Obsidian 1.13 API missing from the published types".
+			 * https://github.com/obsidianmd/obsidian-importer/blob/master/src/augment.d.ts
 			 */
 			openPage?(page: SettingsSubPage): void;
 		}

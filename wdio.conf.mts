@@ -3,12 +3,11 @@ import {obsidianVersions} from "./tests/e2e/obsidian-versions.mjs";
 
 /**
  * End-to-end tests run the real Obsidian app against a throwaway vault (see
- * `tests/e2e/vaults/simple`) with this plugin installed from `dist/`, so run
- * `npm run build:production` before `npm run test:e2e`.
+ * `tests/e2e/vaults/simpleFakeVault`) with this plugin installed from `dist/`,
+ * so run `npm run build:production` first.
  *
  * `browserVersion` picks Obsidian's app version and `installerVersion` its
- * Electron binary; which versions those are lives in
- * `tests/e2e/obsidian-versions.mjs`, alongside the OBSIDIAN_VERSIONS override.
+ * Electron binary; both live in `tests/e2e/obsidian-versions.mjs`.
  * See https://jesse-r-s-hines.github.io/wdio-obsidian-service/
  */
 
@@ -32,7 +31,7 @@ export const config: WebdriverIO.Config = {
 			// The built plugin, not the repo root — esbuild writes main.js and
 			// `copy-over` puts manifest.json and styles.css alongside it.
 			plugins: ["./dist"],
-			vault: "./tests/e2e/vaults/simple",
+			vault: "./tests/e2e/vaults/simpleFakeVault",
 		},
 	})),
 
@@ -51,5 +50,12 @@ export const config: WebdriverIO.Config = {
 	// waiting well past WebdriverIO's default 120s.
 	connectionRetryTimeout: 240_000,
 
-	logLevel: "warn",
+	// Quiet locally, where the reporter output is right there on screen. CI has
+	// only the artifact below to go on after the fact, and at "warn" wdio writes
+	// no runner log at all - just chromedriver's.
+	logLevel: process.env.CI ? "info" : "warn",
+
+	// wdio only writes log files when it has an outputDir; without this the CI
+	// job's failure artifact has nothing to collect.
+	outputDir: "logs",
 };

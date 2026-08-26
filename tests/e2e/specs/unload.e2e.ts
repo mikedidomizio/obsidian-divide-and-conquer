@@ -12,7 +12,13 @@ import {
 const CONTROLS = `${SETTINGS_MODAL} .dac-controls-root`;
 const PLUGIN_ID = "obsidian-divide-and-conquer";
 
-/** Disables this plugin from the main window, leaving settings open. */
+/**
+ * Turns Divide and Conquer off while the user is looking at a settings page.
+ *
+ * Through the API rather than by clicking the toggle, which is off screen in the
+ * CSS snippets case - both tests should disable it the same way. `fromMainWindow`
+ * because on 1.13 the settings are in a window `executeObsidian` cannot reach.
+ */
 async function disableSelf(): Promise<void> {
 	await fromMainWindow(async () => {
 		await browser.executeObsidian(async ({app}, id) => {
@@ -27,6 +33,8 @@ describe("disabling the plugin while its settings page is open", function() {
 		await openSettings();
 	});
 
+	// Each test switches the plugin under test off, so put it back before the
+	// next spec file runs against this same Obsidian instance.
 	afterEach(async function() {
 		await closeSettings();
 		await browser.executeObsidian(async ({app}, id) => {

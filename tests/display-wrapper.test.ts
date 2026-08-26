@@ -3,26 +3,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import divideAndConquer from "../src/main";
 
 /**
- * Divide and Conquer puts its bulk controls onto Obsidian's own settings pages by wrapping the
- * method that renders them, then re-adding the controls afterwards.
+ * Divide and Conquer puts its bulk controls onto Obsidian's settings pages by wrapping the
+ * method that renders them. Which method that is changed in 1.13, and so did where the CSS
+ * snippets live, so these tests walk the same user flow through both eras.
  *
- * Which method that is has changed. Obsidian 1.13 rebuilt its built-in tabs to render from a
- * list of definitions: opening one calls `renderTab()`, and `display()` remains only as the
- * compatibility path for third-party tabs. A plugin that wrapped `display()` alone kept
- * working in the sense that nothing threw — it simply never ran again, and the controls
- * silently stopped appearing. So these tests walk the same user flow through both eras of
- * settings tab.
+ * Both breakages were silent. A plugin wrapping only `display()` kept working on 1.13 in the
+ * sense that nothing threw — the hook simply never ran again. And the snippets moved behind a
+ * sub-page opened through `app.setting.openPage()`, a throwaway object with its own container
+ * that the tab hooks never see.
  *
- * 1.13 also moved the CSS snippets off the Appearance page and behind a sub-page the user
- * clicks into. That page is a throwaway object with its own container, opened through
- * app.setting.openPage() — so the tab hooks never see it and the controls have to be put on
- * the page itself. On 1.12 the snippets are still listed on the Appearance page under a
- * heading, and both paths are walked below.
- *
- * The other thing pinned here is that rendering must not reload. `reload()` ends by telling
- * Obsidian its plugin list changed, which is exactly what makes Obsidian re-render the tab —
- * so reloading from inside the render hook spins forever. Reloading belongs to the refresh
- * that runs after our own bulk operations.
+ * Also pinned here: rendering must not reload. `reload()` tells Obsidian the plugin list
+ * changed, which is what triggers the next render — so reloading from the render hook spins
+ * forever.
  */
 
 /** [what the user is running, the method it draws tabs with, the page event that proves it drew] */
@@ -412,10 +404,12 @@ describe("our bulk controls on Obsidian's settings pages", () => {
 			expect(warnings).toEqual([]);
 		});
 	});
+
 	describe("when the user disables Divide and Conquer", () => {
-		// Obsidian unhooks a plugin's patches on unload, but it leaves whatever the plugin put
-		// into the DOM exactly where it is. Our controls outlived us: the buttons stayed on the
-		// settings page, still wired to a plugin that was no longer running.
+		// Obsidian unhooks a plugin's patches on unload, but leaves whatever it put into the
+		// DOM exactly where it is. That was the bug these cover: the buttons stayed on the
+		// settings page after the user switched the plugin off, still wired to a plugin that
+		// was no longer running.
 		it.each(OBSIDIAN_ERAS)(
 			"%s takes the controls off a settings tab",
 			async (_era, drawnBy) => {

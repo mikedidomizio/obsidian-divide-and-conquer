@@ -26,4 +26,18 @@ describe("bulk enabling and disabling CSS snippets", function() {
 		await runDacCommand("snippet-enable-all");
 		await expectEnabledSnippets([...TEST_SNIPPETS]);
 	});
+
+	it("leaves an excluded snippet off when enabling, until told to include excluded", async function() {
+		await resetDac({snippets: ["dac-test-beta"]});
+
+		await runDacCommand("snippet-disable-all");
+		await expectEnabledSnippets([]);
+
+		// Exclusions cut both ways: beta is not disabled for us, and not enabled for us either.
+		await runDacCommand("snippet-enable-all-except-excluded");
+		await expectEnabledSnippets(["dac-test-alpha", "dac-test-delta", "dac-test-gamma"]);
+
+		await runDacCommand("snippet-enable-all");
+		await expectEnabledSnippets([...TEST_SNIPPETS]);
+	});
 });

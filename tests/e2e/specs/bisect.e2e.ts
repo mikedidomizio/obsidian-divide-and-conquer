@@ -9,10 +9,20 @@ import {
 	runDacCommand,
 } from "./helpers.js";
 
-// The plugin walks its items in reverse-name order, so the four fixtures are
-// bisected as [gamma, delta] then [beta, alpha]. These expectations are written
-// in the order the helpers report enabled items (alphabetical).
-const FIRST_HALF = ["dac-test-delta", "dac-test-gamma"];
+/**
+ * The plugin turns off half the user's plugins and asks whether the problem
+ * they are chasing still happens. `plugin-answer-yes` means it does, so the
+ * culprit is among the half still enabled; `plugin-answer-no` means it is among
+ * the half just turned off. Either way half go, and it repeats until one is
+ * left.
+ */
+
+/**
+ * What is left enabled after the first step. Candidates are sorted in
+ * reverse-name order and the front half kept, so alpha and beta go off - listed
+ * alphabetically here, the order the helpers report enabled items in.
+ */
+const KEPT_AFTER_FIRST_STEP = ["dac-test-delta", "dac-test-gamma"];
 
 describe("bisecting", function() {
 	beforeEach(async function() {
@@ -22,9 +32,9 @@ describe("bisecting", function() {
 	it("halves the enabled plugins on each step until a culprit is left", async function() {
 		await runDacCommand("plugin-start-bisect");
 		expect(await bisectIsRunning("plugins")).toBe(true);
-		await expectEnabledPlugins(FIRST_HALF);
+		await expectEnabledPlugins(KEPT_AFTER_FIRST_STEP);
 
-		// "Still happens" narrows to the half that is currently enabled.
+		// "Still happens", so the culprit is one of the two still enabled.
 		await runDacCommand("plugin-answer-yes");
 		await expectEnabledPlugins(["dac-test-gamma"]);
 
@@ -35,7 +45,7 @@ describe("bisecting", function() {
 
 	it("narrows to the other half when the issue does not happen", async function() {
 		await runDacCommand("plugin-start-bisect");
-		await expectEnabledPlugins(FIRST_HALF);
+		await expectEnabledPlugins(KEPT_AFTER_FIRST_STEP);
 
 		await runDacCommand("plugin-answer-no");
 		await expectEnabledPlugins(["dac-test-beta"]);
@@ -52,12 +62,12 @@ describe("bisecting", function() {
 
 		await runDacCommand("plugin-start-bisect-reverse");
 		expect(await bisectIsRunning("plugins")).toBe(true);
-		await expectEnabledPlugins(FIRST_HALF);
+		await expectEnabledPlugins(KEPT_AFTER_FIRST_STEP);
 	});
 
 	it("puts the plugins back the way they were when the bisect is reset", async function() {
 		await runDacCommand("plugin-start-bisect");
-		await expectEnabledPlugins(FIRST_HALF);
+		await expectEnabledPlugins(KEPT_AFTER_FIRST_STEP);
 
 		await resetDac();
 		await expectEnabledPlugins([...TEST_PLUGINS]);
@@ -66,13 +76,34 @@ describe("bisecting", function() {
 
 	it("bisects CSS snippets the same way", async function() {
 		await runDacCommand("snippet-start-bisect");
-		await expectEnabledSnippets(FIRST_HALF);
+		await expectEnabledSnippets(KEPT_AFTER_FIRST_STEP);
 
 		await runDacCommand("snippet-answer-no");
 		await expectEnabledSnippets(["dac-test-beta"]);
 
 		await runDacCommand("snippet-answer-no");
 		expect(await bisectCulprit("snippets")).toBe("dac-test-alpha");
+	});
+
+	it("narrows CSS snippets to the enabled half when the issue still happens", async function() {
+		await runDacCommand("snippet-start-bisect");
+		await expectEnabledSnippets(KEPT_AFTER_FIRST_STEP);
+
+		await runDacCommand("snippet-answer-yes");
+		await expectEnabledSnippets(["dac-test-gamma"]);
+
+		await runDacCommand("snippet-answer-yes");
+		expect(await bisectIsRunning("snippets")).toBe(false);
+		expect(await bisectCulprit("snippets")).toBe("dac-test-gamma");
+	});
+
+	it("bisects CSS snippets in reverse too", async function() {
+		await runDacCommand("snippet-disable-all-except-excluded");
+		await expectEnabledSnippets([]);
+
+		await runDacCommand("snippet-start-bisect-reverse");
+		expect(await bisectIsRunning("snippets")).toBe(true);
+		await expectEnabledSnippets(KEPT_AFTER_FIRST_STEP);
 	});
 
 	it("does not sweep excluded plugins into the bisect", async function() {

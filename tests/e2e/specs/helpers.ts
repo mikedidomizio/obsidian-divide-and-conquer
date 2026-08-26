@@ -7,7 +7,7 @@ declare module "wdio-obsidian-service" {
 	}
 }
 
-/** The inert fixture plugins in `tests/e2e/vaults/simple`, in sort order. */
+/** The inert fixture plugins in `tests/e2e/vaults/simpleFakeVault`, in sort order. */
 export const TEST_PLUGINS = [
 	"dac-test-alpha",
 	"dac-test-beta",
@@ -110,9 +110,9 @@ export async function runDacCommand(id: string): Promise<void> {
 }
 
 /**
- * The bulk operations run in the background - the command callback does not
- * await them, and snippets are toggled one at a time with a delay between each
- * - so assertions poll rather than sample once.
+ * Polls instead of sampling once. `runDacCommand` awaits the command's promise,
+ * but snippets are toggled one at a time with a delay, and Obsidian's own
+ * bookkeeping can settle a tick later still.
  */
 async function waitForEnabled(
 	what: string,
@@ -159,10 +159,10 @@ export async function bisectIsRunning(mode: "plugins" | "snippets"): Promise<boo
 }
 
 /**
- * Obsidian 1.13 opens Settings in its own Electron window; 1.12 opens it as a
- * modal in the main window. These helpers hide that difference - they leave you
- * looking at whichever window the settings UI is in, and `closeSettings` puts
- * you back on the main one.
+ * Obsidian 1.13 opens Settings in its own Electron window; older versions open
+ * it as a modal in the main window. These helpers hide that difference - they
+ * leave you looking at whichever window the settings UI is in, and
+ * `closeSettings` puts you back on the main one.
  *
  * `browser.executeObsidian` only works from the main window, so run any
  * Obsidian-API call before opening settings or after closing them.

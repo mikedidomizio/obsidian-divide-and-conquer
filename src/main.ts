@@ -161,11 +161,11 @@ const numberOfTextElements = 1;
 const numberOfButtonsAndTextElements = UIButtons.length + numberOfTextElements;
 
 /**
- * Where our controls go on a page, and how they get there. Obsidian hands us three different
- * shapes of page to attach to, so work that out once instead of branching at every step.
+ * Where our controls go on a page, and how they get there. Obsidian gives us three shapes of
+ * page to attach to; resolve that once rather than branching at every step.
  */
 type ControlsHost = {
-	/** The element we insert into, and therefore the only place a stale copy can be hiding. */
+	/** What we insert into, and so the only place a stale copy can be hiding. */
 	root: HTMLElement;
 	place: (controls: HTMLElement) => void;
 };
@@ -173,10 +173,7 @@ type ControlsHost = {
 export default class divideAndConquer extends Plugin {
 	declare settings: typeof DEFAULT_SETTINGS;
 	manifests = this.app.plugins.manifests;
-	/**
-	 * Used to one-time skip reloading/reinitializing triggered by the user.
-	 * @private
-	 */
+	/** Skips the next reload/reinitialize, once. */
 	private skipNextReload = false;
 	getAllItems!: () => Set<NameNID>;
 	getEnabledFromObsidian!: () => Set<string>;
@@ -207,11 +204,9 @@ export default class divideAndConquer extends Plugin {
 	private warnedAboutMissingHost: Set<Mode> = new Set();
 
 	/**
-	 * Every controls root we have put into a settings page. Obsidian leaves a
-	 * plugin's DOM where it is when the plugin unloads, so we have to take ours
-	 * back out - and on 1.13 the settings can be in a separate window, whose
-	 * document this plugin cannot reach once unloaded. Hence keeping references
-	 * rather than querying for them later.
+	 * Every controls root we have put into a settings page, so unload can take them back out —
+	 * Obsidian leaves a plugin's DOM in place. References rather than a later query, because on
+	 * 1.13 the settings can be in a window this plugin can no longer reach once unloaded.
 	 */
 	private controlsRoots: Set<HTMLElement> = new Set();
 
@@ -291,10 +286,8 @@ export default class divideAndConquer extends Plugin {
 				void tab.reload().then(() => this.rerenderTab(tab));
 			});
 
-			// Obsidian 1.13 rebuilt its own settings tabs to render from a list of definitions:
-			// opening one calls renderTab(), and display() is now only the compatibility path for
-			// third-party tabs. Hook whichever this build actually calls, or our controls never
-			// make it onto the page.
+			// Obsidian 1.13 renders its own tabs through renderTab(); display() survives only as
+			// the compatibility path for third-party tabs. Hook whichever this build calls.
 			this.register(around(tab, {display: this.overrideRender.bind(this, mode, tab)}));
 			if (typeof tab.renderTab === "function") {
 				const renderingTab = tab as SettingsTab & { renderTab: (...args: unknown[]) => void };
@@ -497,8 +490,8 @@ export default class divideAndConquer extends Plugin {
 	}
 
 	/**
-	 * A 1.13 sub-page. It carries no heading of its own — the page title lives in the modal's
-	 * titlebar — so our controls go at the top of its group, above the search and the items.
+	 * A 1.13 sub-page has no heading of its own — the title sits in the modal titlebar — so the
+	 * controls go at the top of its group, above the search and the items.
 	 */
 	private getSubPageControlsHost(container: HTMLElement): ControlsHost {
 		const group = container.querySelector<HTMLElement>(".setting-group") ?? container;
@@ -509,13 +502,11 @@ export default class divideAndConquer extends Plugin {
 	}
 
 	/**
-	 * When Obsidian rearranges its settings pages our controls stop appearing, and they do it
-	 * quietly: the hook still runs, it just finds nowhere to put anything. Say so once, so the
-	 * next person to hit this reads it in the console instead of guessing.
+	 * A rearranged settings page breaks us quietly: the hook still runs, it just finds nowhere
+	 * to put anything. Say so once, in the console.
 	 *
-	 * Only complain when the page in front of the user is actually listing the items we are
-	 * meant to be controlling. A page that lists none of them is simply not our page — on
-	 * Obsidian 1.13 that describes Appearance itself, since the snippets moved to a sub-page.
+	 * Only when the page is actually listing the items we control, though. A page listing none
+	 * of them is simply not ours — on 1.13 that describes Appearance, whose snippets moved.
 	 */
 	private warnIfControlsHaveNowhereToGo(container: HTMLElement | undefined) {
 		if (!container || this.warnedAboutMissingHost.has(this.mode)) {
@@ -892,11 +883,7 @@ export default class divideAndConquer extends Plugin {
 		await this.app.plugins.initialize();
 	}
 
-	/**
-	 * To be called when a plugin/snippet manually toggled
-	 * @param mode
-	 * @private
-	 */
+	/** Called when the user toggles a single plugin or snippet by hand. */
 	private handleManualItemToggle(mode: Mode) {
 		const bulkToggleMode = this.getBulkToggleModeState(mode);
 
@@ -914,12 +901,7 @@ export default class divideAndConquer extends Plugin {
 		this.updateControlState();
 	}
 
-	/**
-	 * Whether to skip a reload or not.
-	 * skipNextReload changed to false when called.
-	 * @private
-	 * @return true if should skip, false if should not skip.
-	 */
+	/** Whether to skip this reload, clearing the token as it reads it. */
 	private consumeReloadSkipToken() {
 		if (!this.skipNextReload) {
 			return false;
@@ -1085,13 +1067,11 @@ export default class divideAndConquer extends Plugin {
 	}
 
 	/**
-	 * Wraps whichever method Obsidian uses to render a settings tab, so our controls go back
-	 * onto the page afterwards.
+	 * Wraps whichever method renders a settings tab, so our controls go back on afterwards.
 	 *
-	 * Note what this deliberately does not do: reload. Rendering is Obsidian's call, not ours —
-	 * and `reload()` (loadManifests) ends in didChange(), which is exactly what makes Obsidian
-	 * re-render the tab. Reloading from here would spin forever. Reloading belongs to
-	 * `refreshTab`, which runs after our own bulk operations.
+	 * Deliberately does not reload: `reload()` ends in didChange(), which is what makes Obsidian
+	 * re-render the tab, so reloading from here spins forever. That belongs to `refreshTab`,
+	 * which runs after our own bulk operations.
 	 */
 	private overrideRender(mode: Mode, tab: SettingsTab, old: (...args: unknown[]) => void) {
 		return (function render(this: divideAndConquer, ...args: unknown[]) {
@@ -1103,9 +1083,8 @@ export default class divideAndConquer extends Plugin {
 	}
 
 	/**
-	 * Wraps the navigation into a settings sub-page, so we can then follow that page's own
-	 * rendering the same way we follow a tab's. Obsidian rebuilds the page object on every
-	 * visit, so the previous page's wrapper is dropped as we install the new one.
+	 * Wraps navigation into a sub-page, so we can follow that page's rendering the way we follow
+	 * a tab's. Obsidian rebuilds the page object per visit, so drop the last wrapper as we go.
 	 */
 	private overrideOpenPage(old: (page: SettingsSubPage) => void) {
 		const settingModal = this.app.setting;
@@ -1159,10 +1138,9 @@ export default class divideAndConquer extends Plugin {
 	}
 
 	/**
-	 * Attach a single delegated click listener on the page container so that clicking ANY
-	 * plugin/snippet toggle resets the bulk-toggle mode state on the bulk-toggle buttons.
-	 * Using delegation means the listener survives tab re-renders — we only need to attach
-	 * it once per container (guarded by a data attribute on the container element).
+	 * One delegated click listener per container, so toggling any plugin or snippet resets the
+	 * bulk-toggle state. Delegation means it survives re-renders; the data attribute keeps us
+	 * from attaching twice.
 	 */
 	private attachContainerToggleListener(mode: Mode, container: HTMLElement) {
 		if (!container || container.dataset.dacToggleListenerAttached === "true") {

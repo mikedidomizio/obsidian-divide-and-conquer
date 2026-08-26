@@ -6,7 +6,9 @@ describe("bulk enabling and disabling plugins", function() {
 		await resetDac();
 	});
 
-	it("loads without crashing on this Obsidian version", async function() {
+	// Everything below assumes the plugin survived loading on this Obsidian
+	// version; if it did not, the rest of the failures would be noise.
+	it("is loaded and running to begin with", async function() {
 		const loaded = await browser.executeObsidian(
 			({app}) => app.plugins.enabledPlugins.has("obsidian-divide-and-conquer"),
 		);
@@ -39,6 +41,20 @@ describe("bulk enabling and disabling plugins", function() {
 		await expectEnabledPlugins([]);
 
 		await runDacCommand("plugin-enable-all-except-excluded");
+		await expectEnabledPlugins([...TEST_PLUGINS]);
+	});
+
+	it("leaves an excluded plugin off when enabling, until told to include excluded", async function() {
+		await resetDac({plugins: ["dac-test-gamma"]});
+
+		await runDacCommand("plugin-disable-all");
+		await expectEnabledPlugins([]);
+
+		// Exclusions cut both ways: gamma is not disabled for us, and not enabled for us either.
+		await runDacCommand("plugin-enable-all-except-excluded");
+		await expectEnabledPlugins(["dac-test-alpha", "dac-test-beta", "dac-test-delta"]);
+
+		await runDacCommand("plugin-enable-all");
 		await expectEnabledPlugins([...TEST_PLUGINS]);
 	});
 });

@@ -1,9 +1,8 @@
 /**
- * The declared minimum Obsidian version is a promise to users: the community
- * browser refuses to install or update the plugin below it. This plugin is
- * built almost entirely on undocumented Obsidian internals, so that promise is
- * only worth what the end-to-end suite actually exercises - it must keep
- * running against the version the manifest names.
+ * The declared minimum Obsidian version is a promise to users - the community
+ * browser will not install the plugin below it. Built as this is on undocumented
+ * internals, that promise is only worth what the E2E suite exercises, so the
+ * suite has to keep running against the version the manifest names.
  */
 
 import { describe, it, expect } from "vitest";
@@ -17,9 +16,10 @@ import { DEFAULT_OBSIDIAN_VERSIONS, isAtLeast } from "./e2e/obsidian-versions.mj
  */
 const HARNESS_FLOOR = "1.0.3";
 
-const oldestTested = [...DEFAULT_OBSIDIAN_VERSIONS].sort(
-	(a, b) => (isAtLeast(a, b) ? 1 : -1),
-)[0];
+/** The lowest of the pinned versions - the one `minAppVersion` has to name. */
+const oldestTested = DEFAULT_OBSIDIAN_VERSIONS.reduce(
+	(oldest, version) => (isAtLeast(version, oldest) ? oldest : version),
+);
 
 describe("the minimum Obsidian version the manifest promises", () => {
 	it("is a version the end-to-end suite runs against", () => {
