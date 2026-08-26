@@ -166,6 +166,38 @@ decides what the *tests* expect. If you want to narrow it, add the candidate
 release to `DEFAULT_OBSIDIAN_VERSIONS` and run `npm run test:e2e:verify` - the
 mutation matrix will say which side of the line it sits on.
 
+### TypeScript configuration
+
+`tsconfig.json` covers `src/` and the vitest suite.
+
+- `resolveJsonModule` is on because `tests/min-app-version.test.ts` imports
+  `manifest.json` and `versions.json` directly, to check the version the
+  manifest promises against the versions the suite runs.
+- `allowJs` is on because that same test imports the version pins from
+  `tests/e2e/obsidian-versions.mjs`. Those pins are plain JS rather than TS so
+  that `scripts/verify-version-coverage.mjs` can import them under bare node,
+  with no build step in the way.
+- `tests/e2e` is excluded because those specs run under WebdriverIO rather than
+  vitest, and lean on globals vitest does not provide.
+
+`tsconfig.e2e.json` picks up exactly what the first one excludes.
+
+- `moduleResolution: "bundler"` and the `types` list are what make wdio's
+  ambient globals resolve - `browser`, `$`, `expect`, `describe`/`it`.
+- `allowJs` again, for `obsidian-versions.mjs`.
+- `include` reaches into `src/**` as well as `tests/e2e/**`. The specs need the
+  `obsidian` module augmentations in `src/obsidian-undocumented-api.ts`, and
+  `helpers.ts` needs the plugin's own type to declare
+  `plugins.obsidianDivideAndConquer`.
+
+Neither config is checked by `npm test`, so type-check both directly when you
+touch them:
+
+```sh
+npx tsc --noEmit
+npx tsc --noEmit -p tsconfig.e2e.json
+```
+
 ## Publishing
 
 Refer to the [Publishing Guide](PUBLISHING.md) for instructions
