@@ -1,6 +1,7 @@
 import {expect} from "@wdio/globals";
 import {
 	TEST_PLUGINS,
+	TEST_SNIPPETS,
 	bisectCulprit,
 	bisectIsRunning,
 	expectEnabledPlugins,
@@ -72,6 +73,29 @@ describe("bisecting", function() {
 		await resetDac();
 		await expectEnabledPlugins([...TEST_PLUGINS]);
 		expect(await bisectIsRunning("plugins")).toBe(false);
+	});
+
+	it("restores the plugins with the reset command, even after a culprit is found", async function() {
+		await runDacCommand("plugin-start-bisect");
+		await runDacCommand("plugin-answer-yes");
+		await runDacCommand("plugin-answer-yes");
+		expect(await bisectCulprit("plugins")).toBe("dac-test-gamma");
+		await expectEnabledPlugins(["dac-test-gamma"]);
+
+		await runDacCommand("plugin-reset-bisect");
+		await expectEnabledPlugins([...TEST_PLUGINS]);
+		expect(await bisectCulprit("plugins")).toBeUndefined();
+	});
+
+	it("restores the CSS snippets with the reset command, even after a culprit is found", async function() {
+		await runDacCommand("snippet-start-bisect");
+		await runDacCommand("snippet-answer-yes");
+		await runDacCommand("snippet-answer-yes");
+		expect(await bisectCulprit("snippets")).toBe("dac-test-gamma");
+
+		await runDacCommand("snippet-reset-bisect");
+		await expectEnabledSnippets([...TEST_SNIPPETS]);
+		expect(await bisectCulprit("snippets")).toBeUndefined();
 	});
 
 	it("bisects CSS snippets the same way", async function() {

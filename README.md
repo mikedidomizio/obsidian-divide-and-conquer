@@ -47,10 +47,14 @@ issue:
  keep narrowing this side
 - **Bisect No** - issue is not present with the currently enabled half;
  eliminate that side and keep narrowing the remaining candidates
+- **Bisect Reset** - put everything back the way it was before the bisect
+ started. Available while a bisect is running and after it has found a
+ culprit, as a button and as a command.
 
 When only one possibility remains, DAC shows:
 `The plugin possibly causing issues is: ...`
-(or `CSS snippet` in snippet mode), then shows `Start` again.
+(or `CSS snippet` in snippet mode), then shows `Start` again alongside
+`Reset`.
 
 (Note that to be able to fulfill its duty, this plugin will never disable
 itself. The Hot Reload Plugin will also never be disabled, to avoid

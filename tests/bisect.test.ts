@@ -297,6 +297,61 @@ describe("Button Actions: Plugin Bisect Flow", () => {
 		expect(session.enabledBeforeBisect).toBeUndefined();
 		});
 
+		it("resetBisect restores states after the bisect has finished with a culprit", async () => {
+		const plugin = createPlugin(["a", "b", "c", "d"], ["a", "b", "c", "d"]);
+		const before = plugin.getEnabledDisabled();
+
+		await plugin.startBisect();
+		await plugin.answerYes();
+		await plugin.answerYes();
+
+		const session = plugin.mode2Session.get("plugins")!;
+		expect(session.isRunning).toBe(false);
+		expect(session.culpritId).toBeDefined();
+		expect(plugin.getEnabledDisabled().enabled).toHaveLength(1);
+
+		await plugin.resetBisect();
+
+		expect(plugin.getEnabledDisabled()).toEqual(before);
+		expect(session.culpritId).toBeUndefined();
+		expect(session.enabledBeforeBisect).toBeUndefined();
+		});
+
+		it("Reset button stays visible once a culprit is found, and hides after reset", async () => {
+		const plugin = createPlugin(["a", "b", "c", "d"], ["a", "b", "c", "d"]);
+		(globalThis as any).activeDocument = document;
+		const container = document.createElement("div");
+		(plugin as any).getControlContainer = () => container;
+		(plugin as any).addControls();
+		const resetBtn = plugin.controls[6];
+		const status = plugin.controls[9];
+
+		expect(resetBtn.style.display).toBe("none");
+
+		await plugin.startBisect();
+		await plugin.answerYes();
+		await plugin.answerYes();
+		(plugin as any).updateControlState();
+
+		expect(plugin.mode2Session.get("plugins")!.isRunning).toBe(false);
+		expect(resetBtn.style.display).toBe("");
+		expect(status.textContent).toContain("Click Reset to restore");
+
+		await plugin.resetBisect();
+		(plugin as any).updateControlState();
+
+		expect(resetBtn.style.display).toBe("none");
+		});
+
+		it("resetBisect with no bisect to reset leaves states alone", async () => {
+		const plugin = createPlugin(["a", "b", "c", "d"], ["a", "c"]);
+		const before = plugin.getEnabledDisabled();
+
+		await plugin.resetBisect();
+
+		expect(plugin.getEnabledDisabled()).toEqual(before);
+		});
+
 		it("resetBisect button restores states correctly after multiple answers", async () => {
 		const plugin = createPlugin(["a", "b", "c", "d"], ["a", "b"]);
 		const before = plugin.getEnabledDisabled();

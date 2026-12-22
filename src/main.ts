@@ -95,6 +95,11 @@ const pluginCommands: DACCommand[] = [
 		method: "answerNo",
 		name: "Plugin Bisect No - issue does not happen with the currently enabled plugins"
 	},
+	{
+		id: "plugin-reset-bisect",
+		method: "resetBisect",
+		name: "Plugin Bisect Reset - restore your plugins to how they were before the bisect"
+	},
 ];
 
 const snippetCommands: DACCommand[] = [
@@ -142,6 +147,11 @@ const snippetCommands: DACCommand[] = [
 		id: "snippet-answer-no",
 		method: "answerNo",
 		name: "Snippet Bisect No - issue does not happen with the currently enabled CSS snippets"
+	},
+	{
+		id: "snippet-reset-bisect",
+		method: "resetBisect",
+		name: "Snippet Bisect Reset - restore your CSS snippets to how they were before the bisect"
 	},
 ];
 
@@ -599,6 +609,8 @@ export default class divideAndConquer extends Plugin {
 			const toDisable = allIds.filter(id => !enabledBeforeBisect.has(id));
 			await this.enableItems(toEnable);
 			await this.disableItems(toDisable);
+		} else {
+			new Notice(`No bisect to reset for ${this.getPluralLabel()}.`);
 		}
 
 		this.clearSession(session);
@@ -839,6 +851,11 @@ export default class divideAndConquer extends Plugin {
 		await this.saveData();
 	}
 
+	/** Whether there is a pre-bisect state to go back to, running or finished. */
+	private canResetBisect(session: BisectSession) {
+		return session.isRunning || session.enabledBeforeBisect !== undefined;
+	}
+
 	private clearSession(session: BisectSession) {
 		session.isRunning = false;
 		session.direction = null;
@@ -1046,7 +1063,9 @@ export default class divideAndConquer extends Plugin {
 		startReverseBtn.style.display = session.isRunning ? "none" : "";
 		startReverseBtn.ariaLabel = "Start bisect (enable half)";
 
-		resetBtn.style.display = session.isRunning ? "" : "none";
+		// Reset outlives the bisect itself: once a culprit is found everything else is still
+		// switched off, and this is the only way back to how things were.
+		resetBtn.style.display = this.canResetBisect(session) ? "" : "none";
 		resetBtn.ariaLabel = "Reset bisect and restore previous states";
 
 		yes.style.display = session.isRunning ? "" : "none";
@@ -1055,7 +1074,10 @@ export default class divideAndConquer extends Plugin {
 		no.ariaLabel = "No";
 
 		if (session.culpritId) {
-			text.setText(`The ${this.getSingularLabel()} possibly causing issues is: ${this.getDisplayName(session.culpritId)}`);
+			const restoreHint = this.canResetBisect(session)
+				? ` Click Reset to restore your ${this.getPluralLabel()} to how they were before the bisect.`
+				: "";
+			text.setText(`The ${this.getSingularLabel()} possibly causing issues is: ${this.getDisplayName(session.culpritId)}.${restoreHint}`);
 			return;
 		}
 		if (!session.isRunning) {

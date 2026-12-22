@@ -71,15 +71,15 @@ function createPluginForCommands() {
 }
 
 describe("Command Registration", () => {
-	it("registers exactly 16 commands (8 plugin + 8 snippet)", () => {
+	it("registers exactly 18 commands (9 plugin + 9 snippet)", () => {
 		const plugin = createPluginForCommands();
-		expect((plugin as any).registeredCommands).toHaveLength(16);
+		expect((plugin as any).registeredCommands).toHaveLength(18);
 	});
 
 	it("all registered command IDs are unique", () => {
 		const plugin = createPluginForCommands();
 		const ids: string[] = (plugin as any).registeredCommands.map((c: any) => c.id);
-		expect(new Set(ids).size).toBe(16);
+		expect(new Set(ids).size).toBe(18);
 	});
 
 	it("plugin commands use the plugin- prefix", () => {
@@ -87,7 +87,7 @@ describe("Command Registration", () => {
 		const ids: string[] = (plugin as any).registeredCommands
 			.filter((c: any) => c.name.startsWith("Plugin"))
 			.map((c: any) => c.id);
-		expect(ids).toHaveLength(8);
+		expect(ids).toHaveLength(9);
 		ids.forEach((id) => expect(id.startsWith("plugin-")).toBe(true));
 	});
 
@@ -96,7 +96,7 @@ describe("Command Registration", () => {
 		const ids: string[] = (plugin as any).registeredCommands
 			.filter((c: any) => c.name.startsWith("Snippet"))
 			.map((c: any) => c.id);
-		expect(ids).toHaveLength(8);
+		expect(ids).toHaveLength(9);
 		ids.forEach((id) => expect(id.startsWith("snippet-")).toBe(true));
 	});
 
@@ -115,9 +115,9 @@ describe("Command Registration", () => {
 		const firstSnippetIndex = commands.findIndex((c) => c.id.startsWith("snippet-"));
 		const lastSnippetIndex = commands.findLastIndex((c) => c.id.startsWith("snippet-"));
 		expect(firstPluginIndex).toBe(0);
-		expect(lastPluginIndex).toBe(7);
-		expect(firstSnippetIndex).toBe(8);
-		expect(lastSnippetIndex).toBe(15);
+		expect(lastPluginIndex).toBe(8);
+		expect(firstSnippetIndex).toBe(9);
+		expect(lastSnippetIndex).toBe(17);
 	});
 
 	it("all new bulk-toggle plugin command IDs are registered", () => {
@@ -152,6 +152,13 @@ describe("Command Registration", () => {
 		expect(ids).toContain("snippet-start-bisect-reverse");
 	});
 
+	it("a bisect reset command is registered for plugins and for snippets", () => {
+		const plugin = createPluginForCommands();
+		const ids: string[] = (plugin as any).registeredCommands.map((c: any) => c.id);
+		expect(ids).toContain("plugin-reset-bisect");
+		expect(ids).toContain("snippet-reset-bisect");
+	});
+
 	/**
 	 * Unit tests prove a command is registered and wired to the right method;
 	 * only the E2E suite proves it does the right thing to a real vault. This is
@@ -172,14 +179,14 @@ describe("Command Registration", () => {
 		expect([...commandsExercisedByE2E()].filter((id) => !ids.has(id))).toEqual([]);
 	});
 
-	it("re-calling addCommands still produces 16 unique IDs (no mutation side-effects)", () => {
+	it("re-calling addCommands still produces 18 unique IDs (no mutation side-effects)", () => {
 		const plugin = createPluginForCommands();
 		// clear and re-register
 		(plugin as any).registeredCommands = [];
 		(plugin as any).addCommands();
 		const ids: string[] = (plugin as any).registeredCommands.map((c: any) => c.id);
-		expect(ids).toHaveLength(16);
-		expect(new Set(ids).size).toBe(16);
+		expect(ids).toHaveLength(18);
+		expect(new Set(ids).size).toBe(18);
 	});
 });
 
