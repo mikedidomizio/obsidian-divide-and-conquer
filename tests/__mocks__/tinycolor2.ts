@@ -6,5 +6,5 @@ function tinycolor(color: string) {
 		toHexString: () => "#000000",
 	};
 }
-module.exports = tinycolor;
+export default tinycolor;
 
